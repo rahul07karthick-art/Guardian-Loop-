@@ -53,6 +53,25 @@ backend/.venv/bin/python -m backend.bridge.guardian_receiver
 
 This receiver checks encrypted-message integrity, prints only risk level/score, stores processed event IDs in its local SQLite ledger, and acknowledges the session's pending alerts. It is an integration aid, not Member 4's web dashboard. For another machine pass `--url ws://<bridge-LAN-IP>:8000` on trusted Wi-Fi, or `wss://` with a trusted certificate. Critical alerts expire from the delivery queue after 24 hours; repeated transport deliveries are deduplicated by event ID. Never clear the receiver ledger casually.
 
+## Guardian recovery and commands
+
+The guardian CLI reads the owner-only `guardian.env` file itself. It refuses files readable by other users and never prints tokens or one-time codes. On the guardian computer, create private one-use QR files with:
+
+```bash
+backend/.venv/bin/python -m backend.bridge.guardian_cli enrollment --url https://bridge.example
+backend/.venv/bin/python -m backend.bridge.guardian_cli settings-unlock --url https://bridge.example
+```
+
+Both grants expire after five minutes, and each QR file is created with owner-only permissions without overwriting an existing file. Keep the QR private and delete it after use. HTTP is accepted only for loopback addresses such as `http://127.0.0.1:8000`; remote bridge connections require HTTPS.
+
+Send a fixed command and wait for its correlated safe result with:
+
+```bash
+backend/.venv/bin/python -m backend.bridge.guardian_cli command --url https://bridge.example --action REQUEST_STATUS
+```
+
+Available actions are `ACKNOWLEDGE_ALERT`, `PLAY_WARNING`, `CONTACT_ELDERLY`, `SEND_SAFETY_GUIDANCE`, and `REQUEST_STATUS`. The CLI resolves the unique active session ID privately from the guardian API; pass `--session-id` only when addressing a known historical alert. `device_connected` means an authenticated foreground phone WebSocket is connected; it does not indicate that the microphone or analysis is active. `forwarded` means the bridge sent the frame to a connected socket, not that a person saw it. Remote contact requests never dial, message, or start recording.
+
 ## Galaxy S24 USB acceptance test
 
 Only proceed once the owner connects and authorizes the device for ADB. Check `adb devices`; do not change unrelated device settings, root, or wipe data. Use the debug APK for this test.
@@ -69,11 +88,11 @@ A manual `http://127.0.0.1:8000` address plus code also works over ADB reverse. 
 
 Test grant/deny camera and microphone permissions; stop, background, rotate, disconnect USB/network, reconnect; verify two-minute capture limit, incident recovery, and duplicate suppression. Disconnect internet while retaining the USB or Wi-Fi path. The app cannot provide speech protection with no local processor or on-phone model. Reconnection does not restart the microphone without a tap.
 
-After testing, remove the ADB reverse rule with `adb reverse --remove tcp:8000`, delete the pairing QR, and optionally revoke USB debugging authorization in device settings. Uninstall only with owner approval because it removes the device credential. Hardware acceptance remains pending until performed on the phone.
+After testing, remove the ADB reverse rule with `adb reverse --remove tcp:8000`, delete the pairing QR, and optionally revoke USB debugging authorization in device settings. Uninstall only with owner approval because it removes the device credential. See `docs/s24-device-test.md` for completed hardware checks and remaining gaps.
 
 ## Re-enrollment
 
-Stop the backend. For a lost credential or reinstall, an administrator can delete rows from `device_credentials` and `pairing_state`, set a fresh random `PAIRING_CODE` in `.env`, and restart. Preserve incidents, sessions, and the AES key. The new code gets its own persisted five-minute expiry; restarting with the same expired code does not renew it. Never delete the full database merely to re-pair.
+For a lost credential or reinstall, keep the bridge database and issue a new `enrollment` QR with the guardian CLI. Pairing rotates the device credential, closes old device sockets, and preserves active sessions, incidents, and the AES key. The original `.env` bootstrap code works only before a guardian-issued grant is created; restarting cannot restore it. Never delete the full database merely to re-pair.
 
 ## Checks
 

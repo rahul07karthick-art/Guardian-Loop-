@@ -83,6 +83,24 @@ class BridgeSecurityTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(socket.closed, 4403)
             self.assertEqual([event['event_type'] for event in socket.sent], ['connection_state'])
 
+    async def test_broadcast_never_sends_to_rotated_device_socket(self):
+        class Socket:
+            def __init__(self, token):
+                self.headers = {'authorization': 'Bearer ' + token}
+                self.sent = []
+            async def send_json(self, event):
+                self.sent.append(event)
+
+        with tempfile.TemporaryDirectory() as directory, patch.object(server, 'DB_PATH', Path(directory) / 'test.db'), patch.dict(os.environ, {'PAIRING_CODE': 'test-pairing-code'}), patch.object(server, 'clients', {'elderly': set(), 'guardian': set(), 'ai': set()}):
+            paired = await server.pair(server.PairRequest(pairing_code='test-pairing-code', device_id='phone'))
+            socket = Socket(paired['device_token'])
+            server.clients['elderly'].add(socket)
+            with server.connect_db() as db:
+                db.execute('UPDATE device_credentials SET token_hash = ?', (hashlib.sha256(b'new-token').hexdigest(),))
+            sent = await server.broadcast('elderly', {'event_type': 'risk_update', 'secret': 'sensitive'})
+            self.assertEqual(sent, 0)
+            self.assertEqual(socket.sent, [])
+
     async def test_request_status_returns_minimal_result_only_to_sender(self):
         class Socket:
             def __init__(self, token, event=None):

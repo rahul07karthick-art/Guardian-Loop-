@@ -22,4 +22,11 @@ Private `.env` and `guardian.env` files were generated locally with owner-only p
 
 ## Still to test
 
-Permission denial/permanent denial and recovery, scan cancellation, full two-minute recording limit, repeated rotation/process recreation, actual Wi-Fi loss and disconnected-message visibility, and extended battery/resource behavior. Actual speech models, scam classification, and the guardian web dashboard remain team dependencies. Passing this smoke test is not a guarantee of zero device risk or production readiness.
+Permission denial/permanent denial and recovery, scan cancellation, repeated rotation/process recreation, actual Wi-Fi loss, and extended battery/resource behavior. Actual speech models, scam classification, and the guardian web dashboard remain team dependencies. Passing this smoke test is not a guarantee of zero device risk or production readiness.
+
+## Follow-up S24 check — 12 December 2026
+
+- Installed the current debug APK over the existing app without clearing its pairing. The app connected and started a session without starting the microphone.
+- With the owner's confirmation that everyone nearby consented, started microphone capture against the local synthetic mock worker. Android app-ops showed recording active. At the automatic two-minute limit, Android reported a completed 2:00 recording, the app displayed `Microphone off. Temporary audio cleared.`, and its private cache had no microphone file.
+- Stopping the local bridge forced a real disconnect. The app displayed `Disconnected. Retrying… Guardian delivery unavailable.` and `No confirmed active session`. After restarting the same bridge and restoring the USB reverse route, the app displayed `Connected`, `Session connected`, and microphone off. Reconnection did not resume recording.
+- The backend security and integration suites passed (10 and 21 tests), and Android unit tests plus debug and release builds passed. This mock check does not validate speech recognition, scam detection, or a Wi-Fi-only path.

@@ -252,6 +252,11 @@ async def incidents(_: str = Depends(role_dependency("guardian"))) -> list[dict[
     return [json.loads(row[0]) for row in rows]
 
 
+@app.get("/api/v1/guardian/sessions")
+async def guardian_sessions(_: str = Depends(role_dependency("guardian"))) -> dict[str, list[dict[str, str]]]:
+    return {"sessions": [{"session_id": session_id, "status": state.get("status", "active")} for session_id, state in active_sessions.items()]}
+
+
 @app.post("/api/v1/guardian/ws-ticket")
 async def websocket_ticket(_: str = Depends(role_dependency("guardian"))) -> dict[str, Any]:
     token = secrets.token_urlsafe(32)
@@ -278,6 +283,9 @@ async def broadcast(role: str, payload: dict[str, Any]) -> int:
     stale = []
     sent = 0
     for ws in tuple(clients[role]):
+        if role == "elderly" and not valid_token(role, ws.headers.get("authorization", "").removeprefix("Bearer ")):
+            stale.append(ws)
+            continue
         try:
             await asyncio.wait_for(ws.send_json(payload), timeout=2)
             sent += 1

@@ -38,3 +38,9 @@
 - Installed and launched the debug APK on the authorized primary user. User completed QR pairing and consented microphone recording.
 - Observed the mock warning, encrypted guardian delivery/ACK, background microphone release, empty temporary audio cache, and recovered connection/session/warning.
 - Ended the test session and removed temporary USB routing/QR; retained the installed app and pairing. See `docs/s24-device-test.md` for remaining checks. No push performed.
+
+## Guardian recovery, commands, and S24 follow-up
+
+- Added guardian-issued enrollment and settings grants, safe same-bridge re-pairing, a temporary settings lock, encrypted trusted contact storage, and user-initiated dialing.
+- Added fixed guardian command results and a local guardian CLI for grant QR creation and all five command actions.
+- Confirmed the two-minute microphone limit, temporary file cleanup, real bridge loss indication, and reconnection without automatic recording on the S24. See `docs/s24-device-test.md` for the observed results and remaining hardware checks.

@@ -16,4 +16,4 @@ Guardian keys and role credentials are provisioned privately before the demo. Ev
 
 The launcher requires explicit trusted-local-demo mode or TLS certificate/key configuration. Release Android builds block HTTP; debug builds allow the isolated USB/LAN demo and user-installed development CAs. No trust-all certificate bypass exists.
 
-`ai_worker --mock` exercises transport only. A `--adapter module:function` hook accepts the team’s inference pipeline. Real models, scam calibration, multilingual evaluation, and Member 4’s dashboard are not implemented in this branch. Hardware acceptance is pending an authorized Android device.
+`ai_worker --mock` exercises transport only. A `--adapter module:function` hook accepts the team’s inference pipeline. Real models, scam calibration, multilingual evaluation, and Member 4’s dashboard are not implemented in this branch. The S24 smoke test and follow-up checks are recorded in `docs/s24-device-test.md`; some hardware acceptance scenarios remain open.

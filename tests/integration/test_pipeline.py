@@ -181,3 +181,10 @@ class PipelineTests(unittest.TestCase):
                 result = guardian.receive_json()
                 self.assertEqual(result['outcome'], 'device_unavailable')
                 self.assertEqual(result['action'], 'SEND_SAFETY_GUIDANCE')
+
+    def test_guardian_can_list_session_ids_without_conversation_data(self):
+        with TestClient(server.app) as client:
+            self.start(client)
+            response = client.get('/api/v1/guardian/sessions', headers={'Authorization': 'Bearer guardian-test-token'})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json(), {'sessions': [{'session_id': 'demo-session', 'status': 'active'}]})

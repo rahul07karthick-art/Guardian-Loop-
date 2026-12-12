@@ -9,13 +9,28 @@ import qrcode
 from qrcode.image.svg import SvgPathFillImage
 
 
-def payload(url: str, code: str) -> str:
+def payload(url: str, code: str, kind: str = 'guardian_pairing') -> str:
     parsed = urlsplit(url)
     if parsed.scheme not in ('http', 'https') or not parsed.hostname or parsed.username or parsed.password or parsed.path or parsed.query or parsed.fragment:
         raise ValueError('Use a bridge origin without path, credentials, query, or fragment')
     if not 8 <= len(code) <= 128:
         raise ValueError('PAIRING_CODE must contain 8 to 128 characters')
-    return json.dumps(dict(schema_version='1.0', type='guardian_pairing', backend_url=url, pairing_code=code))
+    if kind == 'guardian_pairing':
+        return json.dumps(dict(schema_version='1.0', type=kind, backend_url=url, pairing_code=code))
+    if kind == 'guardian_settings_unlock':
+        return json.dumps(dict(schema_version='1.0', type=kind, backend_url=url, unlock_code=code))
+    raise ValueError('Unsupported private QR type')
+
+
+def save_qr(data: str, output: str | Path) -> None:
+    path = Path(output)
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(descriptor, 'wb') as handle:
+            qrcode.make(data, image_factory=SvgPathFillImage).save(handle)
+    except Exception:
+        path.unlink(missing_ok=True)
+        raise
 
 
 def main():
@@ -28,8 +43,7 @@ def main():
     except ValueError as error:
         parser.error(str(error))
     # Exclusive creation avoids accidentally overwriting an existing sensitive file.
-    with os.fdopen(os.open(args.output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'wb') as output:
-        qrcode.make(data, image_factory=SvgPathFillImage).save(output)
+    save_qr(data, args.output)
     print('Pairing QR saved locally. Display privately and delete after pairing.')
 
 

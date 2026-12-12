@@ -8,6 +8,7 @@ from pathlib import Path
 import secrets
 import socket
 import sqlite3
+import stat
 import subprocess
 import sys
 import tempfile
@@ -15,6 +16,7 @@ import time
 import unittest
 import urllib.request
 from websockets.asyncio.client import connect
+from backend.bridge.guardian_cli import issue_qr, send_command
 
 
 class LiveWorkerTests(unittest.TestCase):
@@ -61,6 +63,20 @@ class LiveWorkerTests(unittest.TestCase):
                                 self.assertIn('MOCK DEMO', event['recommended_action'])
                                 return
                 asyncio.run(send_audio())
+                guardian_env = Path(directory) / 'guardian.env'
+                guardian_env.write_text(f"GUARDIAN_TOKEN={env['GUARDIAN_TOKEN']}\nGUARDIAN_ID=guardian_001\n")
+                guardian_env.chmod(0o600)
+                enrollment_qr = Path(directory) / 'enrollment.svg'
+                settings_qr = Path(directory) / 'settings.svg'
+                issue_qr(url, env['GUARDIAN_TOKEN'], '/api/v1/guardian/enrollment', 'guardian_pairing', enrollment_qr)
+                issue_qr(url, env['GUARDIAN_TOKEN'], '/api/v1/guardian/settings-unlock', 'guardian_settings_unlock', settings_qr)
+                self.assertEqual(stat.S_IMODE(enrollment_qr.stat().st_mode), 0o600)
+                self.assertEqual(stat.S_IMODE(settings_qr.stat().st_mode), 0o600)
+                result = asyncio.run(send_command(url, env['GUARDIAN_TOKEN'], 'guardian_001', 'REQUEST_STATUS', None, 'command-status'))
+                self.assertEqual(result['outcome'], 'status')
+                self.assertTrue(result['session_active'])
+                self.assertFalse(result['device_connected'])
+                self.assertNotIn('microphone_active', result)
                 def acknowledged():
                     with sqlite3.connect(database) as db:
                         return db.execute('SELECT COUNT(*) FROM incidents').fetchone()[0] == 1 and db.execute('SELECT COUNT(*) FROM guardian_outbox').fetchone()[0] == 0

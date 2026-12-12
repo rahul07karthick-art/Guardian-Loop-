@@ -1,6 +1,10 @@
 import json
+import os
+import stat
+import tempfile
 import unittest
-from backend.bridge.pairing_qr import payload
+from pathlib import Path
+from backend.bridge.pairing_qr import payload, save_qr
 
 
 class PairingQrTests(unittest.TestCase):
@@ -17,3 +21,17 @@ class PairingQrTests(unittest.TestCase):
         for code in ['', 'short', 'x' * 129]:
             with self.assertRaises(ValueError):
                 payload('https://bridge.local', code)
+
+    def test_settings_unlock_qr_uses_its_own_payload_type(self):
+        result = json.loads(payload('https://bridge.local', 'x' * 32, 'guardian_settings_unlock'))
+        self.assertEqual(result['type'], 'guardian_settings_unlock')
+        self.assertEqual(result['unlock_code'], 'x' * 32)
+        self.assertNotIn('pairing_code', result)
+
+    def test_qr_file_is_private_and_never_overwritten(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'grant.svg'
+            save_qr(payload('https://bridge.local', 'one-time-test-code'), path)
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+            with self.assertRaises(FileExistsError):
+                save_qr(payload('https://bridge.local', 'one-time-test-code'), path)
