@@ -22,7 +22,7 @@ Private `.env` and `guardian.env` files were generated locally with owner-only p
 
 ## Still to test
 
-Permission denial/permanent denial and recovery, scan cancellation, repeated rotation/process recreation, actual Wi-Fi loss, and extended battery/resource behavior. Actual speech models, scam classification, and the guardian web dashboard remain team dependencies. Passing this smoke test is not a guarantee of zero device risk or production readiness.
+Actual Wi-Fi-only loss and recovery, extended battery/resource behavior, and physical scanning of a guardian recovery/settings QR remain unverified. Actual speech models, scam classification, and the guardian web dashboard remain team dependencies. Passing these checks is not a guarantee of zero device risk or production readiness.
 
 ## Follow-up S24 check — 12 December 2026
 
@@ -30,3 +30,12 @@ Permission denial/permanent denial and recovery, scan cancellation, repeated rot
 - With the owner's confirmation that everyone nearby consented, started microphone capture against the local synthetic mock worker. Android app-ops showed recording active. At the automatic two-minute limit, Android reported a completed 2:00 recording, the app displayed `Microphone off. Temporary audio cleared.`, and its private cache had no microphone file.
 - Stopping the local bridge forced a real disconnect. The app displayed `Disconnected. Retrying… Guardian delivery unavailable.` and `No confirmed active session`. After restarting the same bridge and restoring the USB reverse route, the app displayed `Connected`, `Session connected`, and microphone off. Reconnection did not resume recording.
 - The backend security and integration suites passed (10 and 21 tests), and Android unit tests plus debug and release builds passed. This mock check does not validate speech recognition, scam detection, or a Wi-Fi-only path.
+
+## Permission and lifecycle follow-up — 12 December 2026
+
+- Ended the session left active after the previous check. The app showed no confirmed active session and the guardian CLI found no active session.
+- Cancelled the QR scanner on the S24. The settings panel initially closed on scanner return after an orientation change, hiding the cancellation message. Updated the panel to save its UI state; on the installed replacement APK, the panel stayed open and displayed the cancellation message.
+- Revoked camera permission for this app only and denied its request. The scanner library previously showed an alarming camera error. Updated the app to request permission before opening the scanner; the replacement APK stayed in Guardian Shield and displayed `Camera permission denied. Manual pairing is still available.` Restored the original camera grant and cleared the temporary fixed-denial flag.
+- Revoked microphone permission for this app only, started a session without recording, and denied its microphone request. The app displayed `Microphone off. Permission is required to record; you can enable it in app settings.` Android showed no active recording and the app cache had no audio file. Restored the original microphone grant and cleared the temporary fixed-denial flag.
+- Rotated the app to landscape and portrait, then force-stopped and relaunched it. The connected session returned after each transition with the microphone off. Restored the phone's original automatic-rotation setting.
+- Ended the final test session. The app displayed no confirmed active session and the guardian CLI found none.

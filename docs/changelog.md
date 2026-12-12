@@ -44,3 +44,5 @@
 - Added guardian-issued enrollment and settings grants, safe same-bridge re-pairing, a temporary settings lock, encrypted trusted contact storage, and user-initiated dialing.
 - Added fixed guardian command results and a local guardian CLI for grant QR creation and all five command actions.
 - Confirmed the two-minute microphone limit, temporary file cleanup, real bridge loss indication, and reconnection without automatic recording on the S24. See `docs/s24-device-test.md` for the observed results and remaining hardware checks.
+- Preserved the guardian settings panel through scanner orientation changes and moved camera permission handling into the app so denial gives a calm manual-pairing path.
+- Verified camera and microphone denial with restored permissions, QR cancellation, rotation, process restart, and session cleanup on the S24.

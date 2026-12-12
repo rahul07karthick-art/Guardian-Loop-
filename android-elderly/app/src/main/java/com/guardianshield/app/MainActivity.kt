@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -58,12 +59,21 @@ class MainActivity : ComponentActivity() {
             } catch (_: Exception) { scanStatus = "This is not a valid Guardian pairing QR code." }
         } else scanStatus = "Scan cancelled or camera permission unavailable. Manual pairing is still available."
     }
+    private fun openScanner() = scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+        .setBeepEnabled(false).setBarcodeImageEnabled(false).setPrompt("Scan a one-time Guardian QR"))
+    private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted && foreground) openScanner()
+        else scanStatus = "Camera permission denied. Manual pairing is still available."
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         microphone = MicrophoneCapture(this, { active, text -> recording = active; microphoneStatus = text }, { bytes -> bridge.sendAudio(bytes) })
         bridge = BridgeClient(this) { state = it; if (!it.active) microphone.stop() }
         setContent { GuardianHome(state, bridge, recording, microphoneStatus, scanned, scanStatus,
-            onScan = { scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setBeepEnabled(false).setBarcodeImageEnabled(false).setPrompt("Scan a one-time Guardian QR")) },
+            onScan = {
+                if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) openScanner()
+                else cameraPermission.launch(Manifest.permission.CAMERA)
+            },
             onRecord = {
                 if (recording) microphone.stop()
                 else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) microphone.start()
@@ -96,7 +106,7 @@ private fun GuardianHome(state: BridgeState, bridge: BridgeClient, recording: Bo
     var url by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var help by remember { mutableStateOf(false) }
-    var settingsPanel by remember { mutableStateOf(false) }
+    var settingsPanel by rememberSaveable { mutableStateOf(false) }
     var contactName by remember { mutableStateOf("") }
     var contactPhone by remember { mutableStateOf("") }
     var helpMessage by remember { mutableStateOf("") }
