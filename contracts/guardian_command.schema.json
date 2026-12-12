@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Guardian command",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "event_type", "command_id", "session_id", "action", "issued_by", "timestamp"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "event_type": {"const": "guardian_command"},
+    "command_id": {"type": "string", "minLength": 1},
+    "session_id": {"type": "string", "minLength": 1},
+    "action": {"enum": ["ACKNOWLEDGE_ALERT", "PLAY_WARNING", "CONTACT_ELDERLY", "SEND_SAFETY_GUIDANCE", "REQUEST_STATUS"]},
+    "issued_by": {"type": "string", "minLength": 1},
+    "timestamp": {"type": "string", "format": "date-time"}
+  }
+}

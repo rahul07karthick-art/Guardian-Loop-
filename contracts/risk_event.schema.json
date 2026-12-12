@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Risk event",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "event_type",
+    "session_id",
+    "event_id",
+    "timestamp",
+    "risk_score",
+    "risk_level",
+    "alert_triggered",
+    "language",
+    "privacy_mode",
+    "triggered_signals",
+    "explanations",
+    "latest_turn",
+    "recommended_action"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "event_type": {
+      "const": "risk_update"
+    },
+    "session_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "event_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "risk_score": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "risk_level": {
+      "enum": [
+        "LOW",
+        "MODERATE",
+        "HIGH",
+        "CRITICAL"
+      ]
+    },
+    "alert_triggered": {
+      "type": "boolean"
+    },
+    "language": {
+      "type": "string"
+    },
+    "privacy_mode": {
+      "const": "redacted"
+    },
+    "triggered_signals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "signal",
+          "weight",
+          "confidence"
+        ],
+        "properties": {
+          "signal": {
+            "type": "string"
+          },
+          "weight": {
+            "type": "number"
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "explanations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "latest_turn": {
+      "type": "object",
+      "required": [
+        "speaker",
+        "language",
+        "redacted_text",
+        "is_final"
+      ],
+      "properties": {
+        "speaker": {
+          "enum": [
+            "UNKNOWN_CALLER",
+            "ELDERLY_USER",
+            "GUARDIAN",
+            "UNKNOWN"
+          ]
+        },
+        "language": {
+          "type": "string"
+        },
+        "redacted_text": {
+          "type": "string"
+        },
+        "is_final": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "recommended_action": {
+      "type": "string"
+    }
+  }
+}
