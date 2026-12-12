@@ -4,7 +4,7 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
-    <application android:allowBackup="false" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:label="Guardian Shield" android:usesCleartextTraffic="true">
+    <application android:allowBackup="false" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:label="Guardian Shield" android:usesCleartextTraffic="false">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

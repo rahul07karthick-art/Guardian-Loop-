@@ -1,5 +1,5 @@
-# Shared event contract
+# Shared event contracts
 
-All event messages use `schema_version: "1.0"` and the event formats in the project instructions. This bridge currently checks the envelope and required routing identifiers; JSON Schema validation is still to be added before module integration.
+Use schema version `1.0`. Transcript, risk, and guardian command field names follow the initial specification. `audio_chunk` adds bounded PCM transport from Android to AI, and `encrypted_alert` wraps risk events for guardian transport/history. Coordinate these additions with the other members before merging their branches.
 
-WebSocket clients must send `Authorization: Bearer <role token>` during the handshake. Browser clients need a future authenticated ticket flow. Use only on the isolated demo LAN; move to short-lived authenticated connection tickets and TLS before use on an untrusted network.
+The bridge validates schemas, timestamps, role permissions, active sessions, and event sequencing. See [API](../docs/API.md) for authentication, AES-GCM associated data, acknowledgments, and replay behavior. Browser clients obtain a one-use 30-second guardian WebSocket ticket; no long-lived credential belongs in a URL.

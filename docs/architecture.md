@@ -1,25 +1,19 @@
 # Architecture
 
-## Current shape
-
-The repository is organized around four independently developed modules: speech (`backend/audio`), scam intelligence (`backend/intelligence`), the Android/backend bridge (`android-elderly`, `backend/bridge`), and the guardian dashboard (`guardian-web`). Only the bridge and Android UI skeleton exist on `main` at this stage.
-
-For the first integration, finalized transcript events flow from the elderly client to the AI WebSocket. Risk events flow from the AI client to the bridge, which stores an incident record and broadcasts the event to elderly and guardian clients. Guardian commands flow back to the elderly client. The shared event fields are described by JSON Schema files under `contracts/`.
-
-## Boundaries and current limits
-
-- Speech recognition and scam analysis are separate clients; the bridge does not perform AI inference.
-- Android now pairs by one-time code, stores its credential using Keystore encryption, and connects to session HTTP endpoints and warning WebSocket.
-- The bridge uses provisioned elderly credentials and environment-provided AI/guardian tokens; WebSockets require an Authorization header.
-- Pairing accepts one pre-provisioned code once per database. It provisions an elderly device credential; Android scans QR enrollment codes and asks the user to review the address.
-- SQLite stores risk event JSON and is expected to receive only events with redacted evidence. The bridge validates schemas but does not redact content itself.
-- Use only on a controlled local demo network. TLS, encrypted alert payloads, short-lived WebSocket tickets, and stronger device/session authorization are not implemented yet.
-
-## Event flow
+Member 3 owns Android and `backend/bridge`. The speech, intelligence, and web dashboard folders will be supplied on the other members’ branches. Shared event schemas live in `contracts/`.
 
 ```text
-Android / audio source -> transcript -> AI analysis -> risk event
-          ^                                      |         |
-          +---------- guardian command ----------+         +-> incident history
-          +---------------- warning broadcast ------------+-> guardian WebSocket
+Android microphone -- PCM chunks --> authenticated bridge --> AI adapter
+Android warning    <-- risk event -- authenticated bridge <-- risk event
+Guardian receiver  <-- AES-GCM ---- persistent alert outbox
 ```
+
+Android uses one-time QR/code enrollment, Keystore-encrypted credentials, authenticated sessions, and foreground WebSocket connections with backoff. Capture is explicit, limited to two minutes, and stops on lifecycle exit, session loss, or processor failure. Raw audio goes only to the AI role. No cellular call capture or background service exists.
+
+The single-process bridge keeps active socket sets in memory. SQLite persists paired-device token hashes, enrollment expiry, session sequence state, encrypted incidents, deduplicated command IDs, short-lived connection tickets, and the expiring guardian outbox. Session end removes its sequence state and sends the AI adapter a cleanup event.
+
+Guardian keys and role credentials are provisioned privately before the demo. Evidence is encrypted with AES-256-GCM and a fresh random nonce, with authenticated envelope metadata. The bridge adds numeric evidence redaction; Member 2 still owns complete contextual/multilingual redaction. Guardian reconnect uses persistent event-ID deduplication plus acknowledgments, rather than claiming exactly-once network delivery.
+
+The launcher requires explicit trusted-local-demo mode or TLS certificate/key configuration. Release Android builds block HTTP; debug builds allow the isolated USB/LAN demo and user-installed development CAs. No trust-all certificate bypass exists.
+
+`ai_worker --mock` exercises transport only. A `--adapter module:function` hook accepts the team’s inference pipeline. Real models, scam calibration, multilingual evaluation, and Member 4’s dashboard are not implemented in this branch. Hardware acceptance is pending an authorized Android device.

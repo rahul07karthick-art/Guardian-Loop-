@@ -12,6 +12,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.security.KeyStore
 import java.util.UUID
+import java.time.Instant
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import javax.crypto.Cipher
@@ -60,11 +62,27 @@ class BridgeClient(context: Context, private val update: (BridgeState) -> Unit) 
     private var generation = 0
     private var visible = false
     private var delay = 1L
+    private data class AudioConnection(val socket: WebSocket, val sessionId: String)
+    @Volatile private var audioConnection: AudioConnection? = null
+    private val audioSequence = AtomicLong(0)
+
+    fun sendAudio(bytes: ByteArray): Boolean {
+        val connection = audioConnection ?: return false
+        if (connection.socket.queueSize() > 64000) return false
+        val event = JSONObject().put("schema_version", "1.0").put("event_type", "audio_chunk")
+            .put("session_id", connection.sessionId).put("sequence", audioSequence.incrementAndGet())
+            .put("timestamp", Instant.now().toString()).put("encoding", "pcm_s16le")
+            .put("sample_rate", 16000).put("channels", 1)
+            .put("audio_base64", Base64.encodeToString(bytes, Base64.NO_WRAP))
+        return connection.socket.send(event.toString())
+    }
 
     private fun enqueue(action: () -> Unit) {
         runCatching { worker.execute(action) } // Socket callbacks may arrive after activity destruction.
     }
-    private fun emit(value: BridgeState) { state = value; main.post { update(value) } }
+    private fun emit(value: BridgeState) {
+        audioConnection = if (value.active && socket != null) AudioConnection(socket!!, saved.optString("session")) else null
+        state = value; main.post { update(value) } }
     private fun request(path: String, body: JSONObject? = null, authenticated: Boolean = true): JSONObject {
         val builder = Request.Builder().url(saved.getString("url") + path)
         if (authenticated) builder.header("Authorization", "Bearer " + saved.getString("token"))
@@ -121,10 +139,13 @@ class BridgeClient(context: Context, private val update: (BridgeState) -> Unit) 
                         when (event.optString("event_type")) {
                             "connection_state" -> {
                                 delay = 1
-                                val active = event.getJSONObject("sessions").has(saved.optString("session"))
+                                val sessions = event.getJSONObject("sessions")
+                                val active = sessions.has(saved.optString("session"))
+                                audioSequence.set(sessions.optJSONObject(saved.optString("session"))?.optLong("audio_sequence", 0) ?: 0)
                                 emit(state.copy(connection = "Connected", active = active, sessionRequested = saved.has("session"), guidance = if (active) state.guidance else ""))
                                 event.optJSONObject("latest_risk")?.let { risk(it) }
                             }
+                            "error" -> { audioConnection = null; emit(state.copy(active = false, guidance = "Audio processing unavailable. Stop and check the local AI processor.")) }
                             "risk_update" -> risk(event)
                             "guardian_command" -> if (event.optString("session_id") == saved.optString("session") && event.optString("action") == "PLAY_WARNING")
                                 emit(state.copy(guidance = "Pause and speak to someone you trust before sharing codes or sending money."))
@@ -154,6 +175,7 @@ class BridgeClient(context: Context, private val update: (BridgeState) -> Unit) 
         emit(state.copy(busy = true))
         try {
             val id = saved.optString("session").ifEmpty { UUID.randomUUID().toString() }
+            if (!saved.has("session")) audioSequence.set(0)
             saved.put("session", id)
             if (!start) saved.put("pending_stop", true)
             store.write(saved)

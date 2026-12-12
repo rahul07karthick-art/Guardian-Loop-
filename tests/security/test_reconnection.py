@@ -31,7 +31,7 @@ class Socket:
 class RecoveryTests(unittest.IsolatedAsyncioTestCase):
     async def test_paired_device_recovers_warning_and_deduplicates_risk(self):
         with tempfile.TemporaryDirectory() as directory:
-            with patch.object(server, 'DB_PATH', Path(directory) / 'test.db'), patch.dict(os.environ, {'PAIRING_CODE': 'test-pair-code', 'AI_TOKEN': 'test-ai-token'}), patch.dict(server.active_sessions, {}, clear=True):
+            with patch.object(server, 'DB_PATH', Path(directory) / 'test.db'), patch.dict(os.environ, {'PAIRING_CODE': 'test-pair-code', 'AI_TOKEN': 'test-ai-token', 'GUARDIAN_ALERT_KEY': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='}), patch.dict(server.active_sessions, {}, clear=True):
                 result = await server.pair(server.PairRequest(pairing_code='test-pair-code', device_id='phone'))
                 await server.start_session(server.SessionRequest(session_id='session'), 'elderly')
                 risk = dict(schema_version='1.0', event_type='risk_update', session_id='session', event_id='risk-one', timestamp=datetime.now(timezone.utc).isoformat(), risk_score=80, risk_level='CRITICAL', alert_triggered=True, language='en', privacy_mode='redacted', triggered_signals=[], explanations=['Caller requested a code'], latest_turn=dict(speaker='UNKNOWN_CALLER', language='en', redacted_text='Share [REDACTED_OTP]', is_final=True), recommended_action='Do not share codes.')

@@ -55,7 +55,7 @@ class MainActivity : ComponentActivity() {
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        microphone = MicrophoneCapture(this) { active, text -> recording = active; microphoneStatus = text }
+        microphone = MicrophoneCapture(this, { active, text -> recording = active; microphoneStatus = text }, { bytes -> bridge.sendAudio(bytes) })
         bridge = BridgeClient(this) { state = it; if (!it.active) microphone.stop() }
         setContent { GuardianHome(state, bridge, recording, microphoneStatus, scanned, scanStatus,
             onScan = { scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setBeepEnabled(false).setBarcodeImageEnabled(false).setPrompt("Scan your guardian's pairing QR")) },
@@ -96,7 +96,7 @@ private fun GuardianHome(state: BridgeState, bridge: BridgeClient, recording: Bo
                 } else {
                     Text(if (state.active) "Session connected" else "No confirmed active session", fontSize = 24.sp)
                     Text(microphoneStatus, fontSize = 20.sp)
-                    Text("Record only with everyone's consent. Audio stays temporary on this phone and is cleared when capture stops. Limit: two minutes. Cellular calls and scam analysis are not captured or connected.", fontSize = 18.sp)
+                    Text("Record only with everyone's consent. Audio is sent to your paired local processor, never to the guardian. Temporary audio is cleared when capture stops. Limit: two minutes. Cellular calls are not captured. Detection requires the team’s AI module.", fontSize = 18.sp)
                     Button(onClick = onRecord, enabled = recording || state.active, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
                         Text(if (recording) "Stop microphone" else "Record microphone", fontSize = 22.sp)
                     }

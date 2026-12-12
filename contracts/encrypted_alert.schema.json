@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "event_type",
+    "event_id",
+    "session_id",
+    "timestamp",
+    "nonce",
+    "ciphertext"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "event_type": {
+      "const": "encrypted_alert"
+    },
+    "event_id": {
+      "type": "string"
+    },
+    "session_id": {
+      "type": "string"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "nonce": {
+      "type": "string",
+      "description": "Base64 of a fresh 12-byte GCM nonce"
+    },
+    "ciphertext": {
+      "type": "string",
+      "description": "Base64 encrypted risk event including the 16-byte GCM tag"
+    }
+  }
+}

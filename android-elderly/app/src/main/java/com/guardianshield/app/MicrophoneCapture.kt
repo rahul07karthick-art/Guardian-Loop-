@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.os.SystemClock
 import android.os.Handler
 import android.os.Looper
 import java.io.File
@@ -14,8 +15,8 @@ import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Foreground-only 16 kHz mono WAV capture. Never uploads or logs audio. */
-class MicrophoneCapture(context: Context, private val update: (Boolean, String) -> Unit) {
+/** Foreground-only 16 kHz mono PCM capture. Streams to the paired local AI bridge. */
+class MicrophoneCapture(context: Context, private val update: (Boolean, String) -> Unit, private val audioSink: (ByteArray) -> Boolean) {
     private val directory = File(context.cacheDir, "microphone").apply { mkdirs() }
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
@@ -41,16 +42,21 @@ class MicrophoneCapture(context: Context, private val update: (Boolean, String) 
                 if (!running.get()) return@execute
                 recorder.startRecording()
                 check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING)
-                report(true, "Microphone on — recording locally. Analysis is not connected.")
+                report(true, "Microphone on — sending audio to your paired local processor.")
                 RandomAccessFile(file, "rw").use { output ->
                     output.setLength(0); output.write(ByteArray(44))
                     val bytes = ByteArray(size)
                     var count = 0
                     val limit = 16000 * 2 * 120 // Bound disk use and session duration to two minutes.
-                    while (running.get() && count < limit) {
-                        val read = recorder.read(bytes, 0, minOf(size, limit - count), AudioRecord.READ_NON_BLOCKING)
+                    val deadline = SystemClock.elapsedRealtime() + 120000
+                    while (running.get() && count < limit && SystemClock.elapsedRealtime() < deadline) {
+                        val read = recorder.read(bytes, 0, minOf(size, 3200, limit - count), AudioRecord.READ_NON_BLOCKING)
                         check(read >= 0)
-                        if (read > 0) { output.write(bytes, 0, read); count += read } else Thread.sleep(10)
+                        if (read > 0) {
+                            output.write(bytes, 0, read)
+                            if (!audioSink(bytes.copyOf(read))) { message = "Microphone off. Local processing connection unavailable."; break }
+                            count += read
+                        } else Thread.sleep(10)
                     }
                     output.seek(0)
                     output.write(wavHeader(count))

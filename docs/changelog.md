@@ -24,3 +24,11 @@
 - Added runtime microphone permission handling, settings shortcut, and consent-based 16 kHz mono PCM capture to temporary WAV.
 - Capture is bounded to two minutes and stops on foreground exit, session loss, or explicit stop; temporary audio is removed afterward.
 - Seven backend tests pass, including QR payload validation. The WAV format unit test and Android debug build pass. Camera and microphone hardware acceptance checks remain pending.
+
+## Member 3 integration and security completion pass
+
+- Connected foreground PCM capture to bounded, authenticated audio transport and a pluggable AI worker. Added an explicit synthetic mock mode and live loopback demo test; no real speech models are claimed.
+- Added AES-256-GCM guardian envelopes, numeric evidence redaction, encrypted incident payloads, persistent critical-alert outbox, 24-hour expiry, session ACKs, and a deduplicating guardian CLI receiver.
+- Persisted session/sequence state and enrollment expiry; added one-use browser WebSocket tickets and an explicit trusted-demo/TLS launcher.
+- Added private credential provisioning and separated debug HTTP/user-CA configuration from release HTTPS-only policy.
+- Verified 14 Python tests, one Android WAV unit test, and debug/unsigned release builds. Phone acceptance remains pending; no changes pushed.

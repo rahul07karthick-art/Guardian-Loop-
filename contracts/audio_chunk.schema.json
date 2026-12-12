@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object", "additionalProperties": false,
+  "required": ["schema_version", "event_type", "session_id", "sequence", "timestamp", "encoding", "sample_rate", "channels", "audio_base64"],
+  "properties": {
+    "schema_version": {"const": "1.0"}, "event_type": {"const": "audio_chunk"},
+    "session_id": {"type": "string", "minLength": 1, "maxLength": 128},
+    "sequence": {"type": "integer", "minimum": 1}, "timestamp": {"type": "string", "format": "date-time"},
+    "encoding": {"const": "pcm_s16le"}, "sample_rate": {"const": 16000}, "channels": {"const": 1},
+    "audio_base64": {"type": "string", "minLength": 4, "maxLength": 42668}
+  }
+}

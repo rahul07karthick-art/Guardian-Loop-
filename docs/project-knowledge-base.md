@@ -23,6 +23,8 @@ Use the event formats in `contracts/`. Transcript events use `event_type: transc
 - Use environment variables for local backend credentials; never place secrets in Android or web client bundles or commit `.env`.
 - Do not claim ordinary cellular call interception. Use an explicitly supported audio source or prerecorded audio for the demonstration.
 
-## Open integration work
+## Current integration status
 
-Android pairing, authenticated sessions, and foreground reconnect are implemented. QR scanning and foreground local microphone capture are implemented. Next connect speech recognition, AI and dashboard clients; implement redaction enforcement, encryption, TLS for untrusted networks, and reconnect/history recovery before treating the bridge as production-safe.
+Android QR enrollment, authenticated session controls, audio capture/transport, foreground reconnect, persisted sequence state, encrypted guardian outbox, browser tickets, and an explicit TLS/demo launcher are implemented. Mock transport fixtures are clearly labeled. See `docs/API.md` for the adapter interface.
+
+Remaining team dependencies are actual speech/intelligence models and the guardian web dashboard. On-phone inference and background monitoring are not installed. Camera/microphone/USB hardware acceptance awaits a connected authorized phone. Never report synthetic fixture behavior as measured scam detection.

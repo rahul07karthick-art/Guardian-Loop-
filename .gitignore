@@ -18,3 +18,9 @@ node_modules/
 
 # Contains one-time enrollment credentials
 pairing-qr*.svg
+
+guardian.env
+*.pem
+*.key
+
+.kotlin/
