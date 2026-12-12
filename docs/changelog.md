@@ -10,3 +10,10 @@
 - Added schema and timestamp validation, active-session checks, command deduplication, and five-minute pairing expiry.
 - WebSocket authentication now uses Authorization headers; browser ticket authentication remains open.
 - Verified three bridge security tests and an Android debug APK build.
+
+## Android connection, pairing, and reconnect iteration
+
+- Added manual code pairing, hash-only backend credential storage, Android Keystore credential encryption, and disabled Android backups.
+- Connected session controls and authenticated warning WebSocket; reconnect uses exponential delays and refreshes latest warning/session state.
+- Persisted interrupted stop requests on Android. Connections pause in the background.
+- Added paired-device recovery and persistent duplicate-risk coverage. Four backend tests pass; Android debug APK builds. No hardware verification yet.

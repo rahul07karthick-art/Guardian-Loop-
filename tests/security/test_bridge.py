@@ -23,7 +23,12 @@ class BridgeSecurityTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as directory:
             with patch.object(server, 'DB_PATH', Path(directory) / 'test.db'), patch.dict(os.environ, {'PAIRING_CODE': 'test-pairing-code'}):
                 request = server.PairRequest(pairing_code='test-pairing-code', device_id='device-one')
-                self.assertEqual((await server.pair(request))['status'], 'paired')
+                result = await server.pair(request)
+                self.assertEqual(result['status'], 'paired')
+                self.assertTrue(server.valid_token('elderly', result['device_token']))
+                self.assertFalse(server.valid_token('elderly', 'wrong-token'))
+                with server.connect_db() as db:
+                    self.assertNotIn(result['device_token'], str(db.execute('SELECT * FROM device_credentials').fetchall()))
                 with self.assertRaises(HTTPException):
                     await server.pair(request)
 

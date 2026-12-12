@@ -1,5 +1,7 @@
 """Small authenticated event bridge for local Guardian Shield AI demos."""
 
+import hashlib
+import secrets
 import hmac
 import json
 import os
@@ -47,6 +49,7 @@ class SessionRequest(BaseModel):
 def connect_db() -> sqlite3.Connection:
     db = sqlite3.connect(DB_PATH)
     db.execute("CREATE TABLE IF NOT EXISTS incidents (event_id TEXT PRIMARY KEY, session_id TEXT NOT NULL, created_at TEXT NOT NULL, risk_level TEXT NOT NULL, payload TEXT NOT NULL)")
+    db.execute("CREATE TABLE IF NOT EXISTS device_credentials (device_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS processed_messages (message_id TEXT PRIMARY KEY)")
     db.execute("CREATE TABLE IF NOT EXISTS pairing_state (id INTEGER PRIMARY KEY CHECK (id = 1), used INTEGER NOT NULL)")
     return db
@@ -56,11 +59,20 @@ def constant_time_match(provided: str | None, expected: str | None) -> bool:
     return bool(provided and expected and hmac.compare_digest(provided, expected))
 
 
+def valid_token(role: str, token: str | None) -> bool:
+    if role == "elderly":
+        if not token:
+            return False
+        with connect_db() as db:
+            row = db.execute("SELECT token_hash FROM device_credentials LIMIT 1").fetchone()
+        return bool(row and hmac.compare_digest(hashlib.sha256(token.encode()).hexdigest(), row[0]))
+    return constant_time_match(token, os.getenv(f"{role.upper()}_TOKEN"))
+
+
 async def require_role(role: str, credentials: HTTPAuthorizationCredentials | None = Depends(bearer)) -> str:
     if credentials is None:
         raise HTTPException(status_code=401, detail="Bearer token required")
-    expected = os.getenv(f"{role.upper()}_TOKEN")
-    if not constant_time_match(credentials.credentials, expected):
+    if not valid_token(role, credentials.credentials):
         raise HTTPException(status_code=403, detail="Invalid device credential")
     return role
 
@@ -91,18 +103,20 @@ async def pair(request: PairRequest) -> dict[str, str]:
     expected = os.getenv("PAIRING_CODE")
     if (datetime.now(timezone.utc) - started_at).total_seconds() > 300 or not constant_time_match(request.pairing_code, expected):
         raise HTTPException(status_code=403, detail="Pairing code is invalid, expired, or already used")
-    # Prototype accepts a pre-provisioned code; it never creates or returns credentials.
+    token = secrets.token_urlsafe(32)
     with connect_db() as db:
         db.execute("INSERT OR IGNORE INTO pairing_state (id, used) VALUES (1, 0)")
         changed = db.execute("UPDATE pairing_state SET used = 1 WHERE id = 1 AND used = 0").rowcount
-    if not changed:
-        raise HTTPException(status_code=403, detail="Pairing code is invalid, expired, or already used")
-    return {"status": "paired", "device_id": request.device_id}
+        if not changed:
+            raise HTTPException(status_code=403, detail="Pairing code is invalid, expired, or already used")
+        db.execute("DELETE FROM device_credentials")
+        db.execute("INSERT INTO device_credentials VALUES (?, ?)", (request.device_id, hashlib.sha256(token.encode()).hexdigest()))
+    return {"status": "paired", "device_id": request.device_id, "device_token": token}
 
 
 @app.post("/api/v1/session/start")
 async def start_session(request: SessionRequest, _: str = Depends(role_dependency("elderly"))) -> dict[str, str]:
-    active_sessions[request.session_id] = {"started_at": datetime.now(timezone.utc).isoformat(), "status": "active"}
+    active_sessions.setdefault(request.session_id, {"started_at": datetime.now(timezone.utc).isoformat(), "status": "active"})
     return {"session_id": request.session_id, "status": "active"}
 
 
@@ -125,9 +139,8 @@ async def incidents(_: str = Depends(role_dependency("guardian"))) -> list[dict[
 
 
 async def authorized_ws(ws: WebSocket, role: str) -> bool:
-    expected = os.getenv(f"{role.upper()}_TOKEN")
     supplied = ws.headers.get("authorization", "").removeprefix("Bearer ")
-    if not constant_time_match(supplied, expected):
+    if not valid_token(role, supplied):
         await ws.close(code=4403, reason="unauthorized")
         return False
     return True
@@ -150,6 +163,13 @@ async def event_socket(ws: WebSocket, role: str) -> None:
     await ws.accept()
     clients[role].add(ws)
     try:
+        if role == "elderly":
+            with connect_db() as db:
+                row = db.execute("SELECT payload FROM incidents ORDER BY created_at DESC LIMIT 1").fetchone()
+            latest = json.loads(row[0]) if row else None
+            if latest and latest["session_id"] not in active_sessions:
+                latest = None
+            await ws.send_json({"event_type": "connection_state", "sessions": active_sessions, "latest_risk": latest})
         while True:
             try:
                 event = await ws.receive_json()

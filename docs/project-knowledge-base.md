@@ -25,4 +25,4 @@ Use the event formats in `contracts/`. Transcript events use `event_type: transc
 
 ## Open integration work
 
-Implement Android pairing/auth and session communication; validate complete events against these schemas; add AI and dashboard clients; implement redaction enforcement, encryption, TLS for untrusted networks, and reconnect/history recovery before treating the bridge as production-safe.
+Android pairing, authenticated sessions, and foreground reconnect are implemented. Next add QR scanning, AI and dashboard clients; implement redaction enforcement, encryption, TLS for untrusted networks, and reconnect/history recovery before treating the bridge as production-safe.
