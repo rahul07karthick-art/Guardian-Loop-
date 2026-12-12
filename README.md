@@ -8,4 +8,4 @@ Implemented: QR/manual one-time pairing; Android Keystore credential encryption;
 
 The mock worker is visibly labeled and does not transcribe speech or detect scams. Real models/classification and the guardian web UI remain other modules. The phone does not intercept cellular calls or run a background monitoring service. On-phone offline inference is not installed; the phone needs a local processor. No claim of protection is made when that processor is unavailable.
 
-Verified: 14 Python tests, one Android WAV format test, debug and unsigned release builds. Physical camera/microphone/USB acceptance is still pending a connected, authorized phone. No changes have been pushed.
+Verified: 14 Python tests, one Android WAV format test, debug and unsigned release builds. The [Galaxy S24 basic USB smoke test](docs/s24-device-test.md) passed; denial paths, the full recording cap, and extended behavior checks remain pending. No changes have been pushed.

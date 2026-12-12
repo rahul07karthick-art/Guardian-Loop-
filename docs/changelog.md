@@ -32,3 +32,9 @@
 - Persisted session/sequence state and enrollment expiry; added one-use browser WebSocket tickets and an explicit trusted-demo/TLS launcher.
 - Added private credential provisioning and separated debug HTTP/user-CA configuration from release HTTPS-only policy.
 - Verified 14 Python tests, one Android WAV unit test, and debug/unsigned release builds. Phone acceptance remains pending; no changes pushed.
+
+## Galaxy S24 hardware smoke test
+
+- Installed and launched the debug APK on the authorized primary user. User completed QR pairing and consented microphone recording.
+- Observed the mock warning, encrypted guardian delivery/ACK, background microphone release, empty temporary audio cache, and recovered connection/session/warning.
+- Ended the test session and removed temporary USB routing/QR; retained the installed app and pairing. See `docs/s24-device-test.md` for remaining checks. No push performed.
