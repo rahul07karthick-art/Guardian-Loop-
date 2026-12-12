@@ -143,9 +143,9 @@ private fun GuardianHome(state: BridgeState, bridge: BridgeClient, recording: Bo
                     Button(onClick = { settingsPanel = !settingsPanel }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(if (settingsPanel) "Close guardian settings" else "Guardian settings (locked)", fontSize = 22.sp) }
                     if (settingsPanel) {
                         Text(if (state.settingsUnlocked) "Settings unlocked temporarily" else "Settings are locked. Scan a one-time code from your guardian." , fontSize = 20.sp)
-                        if (!state.settingsUnlocked) Button(onClick = onScan, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Scan settings or recovery QR", fontSize = 22.sp) }
                         if (scanned?.type == "guardian_settings_unlock") Button(onClick = { onUnlock(scanned!!) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Unlock settings for five minutes", fontSize = 22.sp) }
                         if (scanned?.type == "guardian_pairing") Button(onClick = { onPair(scanned!!) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Replace bridge pairing", fontSize = 22.sp) }
+                        if (!state.settingsUnlocked) Button(onClick = onScan, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Scan settings or recovery QR", fontSize = 22.sp) }
                         if (state.settingsUnlocked) {
                             OutlinedTextField(contactName, { contactName = it }, label = { Text("Trusted contact name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                             OutlinedTextField(contactPhone, { contactPhone = it }, label = { Text("Trusted contact phone") }, singleLine = true, modifier = Modifier.fillMaxWidth())

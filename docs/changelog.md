@@ -46,3 +46,4 @@
 - Confirmed the two-minute microphone limit, temporary file cleanup, real bridge loss indication, and reconnection without automatic recording on the S24. See `docs/s24-device-test.md` for the observed results and remaining hardware checks.
 - Preserved the guardian settings panel through scanner orientation changes and moved camera permission handling into the app so denial gives a calm manual-pairing path.
 - Verified camera and microphone denial with restored permissions, QR cancellation, rotation, process restart, and session cleanup on the S24.
+- Verified a guardian settings QR unlock and manual relock on the S24, then moved QR confirmation ahead of the scan button so it appears where the scan action was.

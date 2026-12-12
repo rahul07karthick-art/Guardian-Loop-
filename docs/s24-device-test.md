@@ -22,7 +22,7 @@ Private `.env` and `guardian.env` files were generated locally with owner-only p
 
 ## Still to test
 
-Actual Wi-Fi-only loss and recovery, extended battery/resource behavior, and physical scanning of a guardian recovery/settings QR remain unverified. Actual speech models, scam classification, and the guardian web dashboard remain team dependencies. Passing these checks is not a guarantee of zero device risk or production readiness.
+Actual Wi-Fi-only loss and recovery, extended battery/resource behavior, and physical re-enrollment with a guardian recovery QR remain unverified. Actual speech models, scam classification, and the guardian web dashboard remain team dependencies. Passing these checks is not a guarantee of zero device risk or production readiness.
 
 ## Follow-up S24 check — 12 December 2026
 
@@ -39,3 +39,8 @@ Actual Wi-Fi-only loss and recovery, extended battery/resource behavior, and phy
 - Revoked microphone permission for this app only, started a session without recording, and denied its microphone request. The app displayed `Microphone off. Permission is required to record; you can enable it in app settings.` Android showed no active recording and the app cache had no audio file. Restored the original microphone grant and cleared the temporary fixed-denial flag.
 - Rotated the app to landscape and portrait, then force-stopped and relaunched it. The connected session returned after each transition with the microphone off. Restored the phone's original automatic-rotation setting.
 - Ended the final test session. The app displayed no confirmed active session and the guardian CLI found none.
+
+## Guardian settings QR follow-up — 12 December 2026
+
+- Issued an owner-only, five-minute guardian settings QR and scanned it on the S24. The app displayed the one-time unlock confirmation; after tapping it, the app showed `Settings unlocked temporarily` and `Settings unlocked for five minutes.` No trusted contact was entered or saved.
+- Tapped `Lock settings` and confirmed the locked message returned. The first confirmation button appeared below the visible area after scanning, so it was moved ahead of the scan button for the next build. The reordered layout was compiled, but a second physical scan was not performed.
