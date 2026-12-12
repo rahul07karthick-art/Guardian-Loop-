@@ -10,4 +10,4 @@ All HTTP endpoints except `/health` and `/api/v1/pair` require `Authorization: B
 
 On elderly WebSocket connection, the server sends `{"event_type":"connection_state","sessions":{...},"latest_risk":null}` (or the latest stored risk for an active session). Treat this as recovery state, not a new notification. Following messages use the shared schemas in `contracts/`. Live risk events and commands must refer to an active session; timestamps must be within five minutes of backend time. Keep device clocks synchronized.
 
-The bridge supports one paired elderly device. It does not yet provide multi-device authorization, QR enrollment, guardian key provisioning, TLS termination, encrypted guardian payloads, or persistent active sessions. Evidence must already be redacted by the intelligence module. Schema validation cannot prove redaction.
+The bridge supports one paired elderly device. It does not yet provide multi-device authorization, guardian key provisioning, TLS termination, encrypted guardian payloads, or persistent active sessions. Evidence must already be redacted by the intelligence module. Schema validation cannot prove redaction.

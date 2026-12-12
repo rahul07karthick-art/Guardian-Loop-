@@ -17,3 +17,10 @@
 - Connected session controls and authenticated warning WebSocket; reconnect uses exponential delays and refreshes latest warning/session state.
 - Persisted interrupted stop requests on Android. Connections pause in the background.
 - Added paired-device recovery and persistent duplicate-risk coverage. Four backend tests pass; Android debug APK builds. No hardware verification yet.
+
+## QR pairing and foreground audio capture
+
+- Added QR-only camera scanning with review before pairing and a local SVG pairing generator. Default generated QR files are ignored by Git.
+- Added runtime microphone permission handling, settings shortcut, and consent-based 16 kHz mono PCM capture to temporary WAV.
+- Capture is bounded to two minutes and stops on foreground exit, session loss, or explicit stop; temporary audio is removed afterward.
+- Seven backend tests pass, including QR payload validation. The WAV format unit test and Android debug build pass. Camera and microphone hardware acceptance checks remain pending.

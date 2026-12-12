@@ -15,3 +15,6 @@ node_modules/
 *.jks
 *.keystore
 
+
+# Contains one-time enrollment credentials
+pairing-qr*.svg

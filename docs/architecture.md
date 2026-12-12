@@ -11,7 +11,7 @@ For the first integration, finalized transcript events flow from the elderly cli
 - Speech recognition and scam analysis are separate clients; the bridge does not perform AI inference.
 - Android now pairs by one-time code, stores its credential using Keystore encryption, and connects to session HTTP endpoints and warning WebSocket.
 - The bridge uses provisioned elderly credentials and environment-provided AI/guardian tokens; WebSockets require an Authorization header.
-- Pairing accepts one pre-provisioned code once per database. It provisions an elderly device credential; QR scanning is pending.
+- Pairing accepts one pre-provisioned code once per database. It provisions an elderly device credential; Android scans QR enrollment codes and asks the user to review the address.
 - SQLite stores risk event JSON and is expected to receive only events with redacted evidence. The bridge validates schemas but does not redact content itself.
 - Use only on a controlled local demo network. TLS, encrypted alert payloads, short-lived WebSocket tickets, and stronger device/session authorization are not implemented yet.
 

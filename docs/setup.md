@@ -25,4 +25,4 @@ The health check is `http://127.0.0.1:8000/health`. Other devices on the demo Wi
 
 ## Android
 
-Open `android-elderly/` in Android Studio with a compatible Android SDK (API 35). Run the `app` configuration on an Android device or emulator. See `android-elderly/README.md` for manual code pairing and reconnect behavior. Audio capture and analysis are not wired.
+Open `android-elderly/` in Android Studio with a compatible Android SDK (API 35). Run the `app` configuration on an Android device or emulator. See `android-elderly/README.md` for manual code pairing and reconnect behavior. QR pairing and consent-based foreground microphone capture are available; speech analysis is not wired.
