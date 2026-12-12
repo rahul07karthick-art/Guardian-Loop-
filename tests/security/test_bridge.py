@@ -1,9 +1,11 @@
 import asyncio
+import hashlib
 import json
 import os
 from pathlib import Path
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from unittest.mock import patch
 
 from fastapi import HTTPException
@@ -52,6 +54,65 @@ class BridgeSecurityTests(unittest.IsolatedAsyncioTestCase):
             await server.event_socket(socket, 'ai')
         self.assertEqual(socket.sent[0]['event_type'], 'error')
         self.assertNotIn('123456', json.dumps(socket.sent))
+
+    async def test_rotated_device_socket_is_closed_before_processing_next_frame(self):
+        class RotatingSocket:
+            def __init__(self, token):
+                self.headers = {'authorization': 'Bearer ' + token}
+                self.sent = []
+                self.closed = None
+                self.received = False
+            async def accept(self):
+                pass
+            async def receive_json(self):
+                if self.received:
+                    raise server.WebSocketDisconnect()
+                self.received = True
+                with server.connect_db() as db:
+                    db.execute('UPDATE device_credentials SET token_hash = ?', (hashlib.sha256(b'new-token').hexdigest(),))
+                return {'schema_version': '1.0', 'event_type': 'transcript'}
+            async def send_json(self, event):
+                self.sent.append(event)
+            async def close(self, code, reason):
+                self.closed = code
+
+        with tempfile.TemporaryDirectory() as directory, patch.object(server, 'DB_PATH', Path(directory) / 'test.db'), patch.dict(os.environ, {'PAIRING_CODE': 'test-pairing-code'}):
+            paired = await server.pair(server.PairRequest(pairing_code='test-pairing-code', device_id='old-phone'))
+            socket = RotatingSocket(paired['device_token'])
+            await server.event_socket(socket, 'elderly')
+            self.assertEqual(socket.closed, 4403)
+            self.assertEqual([event['event_type'] for event in socket.sent], ['connection_state'])
+
+    async def test_request_status_returns_minimal_result_only_to_sender(self):
+        class Socket:
+            def __init__(self, token, event=None):
+                self.headers = {'authorization': 'Bearer ' + token}
+                self.event = event
+                self.sent = []
+            async def accept(self):
+                pass
+            async def receive_json(self):
+                if self.event is None:
+                    raise server.WebSocketDisconnect()
+                event, self.event = self.event, None
+                return event
+            async def send_json(self, event):
+                self.sent.append(event)
+            async def close(self, **kwargs):
+                pass
+
+        with tempfile.TemporaryDirectory() as directory, patch.object(server, 'DB_PATH', Path(directory) / 'test.db'), patch.dict(os.environ, {'PAIRING_CODE': 'test-pairing-code', 'GUARDIAN_TOKEN': 'guardian-test-token'}), patch.object(server, 'active_sessions', {'demo-session': {'status': 'active'}}), patch.object(server, 'clients', {'elderly': set(), 'guardian': set(), 'ai': set()}):
+            paired = await server.pair(server.PairRequest(pairing_code='test-pairing-code', device_id='phone'))
+            device = Socket(paired['device_token'])
+            server.clients['elderly'].add(device)
+            other_guardian = Socket('guardian-test-token')
+            server.clients['guardian'].add(other_guardian)
+            event = {'schema_version': '1.0', 'event_type': 'guardian_command', 'command_id': 'status-one', 'session_id': 'demo-session', 'action': 'REQUEST_STATUS', 'issued_by': 'guardian_001', 'timestamp': datetime.now(timezone.utc).isoformat()}
+            sender = Socket('guardian-test-token', event)
+            await server.event_socket(sender, 'guardian')
+            result = sender.sent[-1]
+            self.assertEqual(result, {'schema_version': '1.0', 'event_type': 'guardian_command_result', 'command_id': 'status-one', 'session_id': 'demo-session', 'action': 'REQUEST_STATUS', 'outcome': 'status', 'session_active': True, 'device_connected': True})
+            self.assertFalse(any(item.get('event_type') == 'guardian_command_result' for item in other_guardian.sent))
 
 
 if __name__ == '__main__':

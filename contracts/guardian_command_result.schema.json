@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Guardian command result",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "event_type", "command_id", "session_id", "action", "outcome"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "event_type": {"const": "guardian_command_result"},
+    "command_id": {"type": "string", "minLength": 1},
+    "session_id": {"type": "string", "minLength": 1},
+    "action": {"enum": ["ACKNOWLEDGE_ALERT", "PLAY_WARNING", "CONTACT_ELDERLY", "SEND_SAFETY_GUIDANCE", "REQUEST_STATUS"]},
+    "outcome": {"enum": ["status", "acknowledged", "forwarded", "device_unavailable"]},
+    "session_active": {"type": "boolean"},
+    "device_connected": {"type": "boolean"}
+  },
+  "allOf": [{
+    "if": {"properties": {"action": {"const": "REQUEST_STATUS"}}, "required": ["action"]},
+    "then": {"required": ["session_active", "device_connected"], "properties": {"outcome": {"const": "status"}}},
+    "else": {"not": {"anyOf": [{"required": ["session_active"]}, {"required": ["device_connected"]}]}}
+  }]
+}

@@ -9,12 +9,15 @@ import hmac
 import json
 import os
 import sqlite3
+import uuid
 from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, WebSocket, WebSocketDisconnect, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jsonschema import Draft202012Validator, FormatChecker, ValidationError
 from pydantic import BaseModel, ConfigDict, Field
@@ -35,13 +38,9 @@ validators = {
         "audio_chunk": "audio_chunk.schema.json",
         "risk_update": "risk_event.schema.json",
         "guardian_command": "guardian_command.schema.json",
+        "guardian_command_result": "guardian_command_result.schema.json",
     }.items()
 }
-# This first bridge supports one explicitly provisioned elderly/guardian pair.
-started_at = datetime.now(timezone.utc)
-
-
-
 class PairRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     pairing_code: str = Field(min_length=8, max_length=128)
@@ -53,17 +52,29 @@ class SessionRequest(BaseModel):
     session_id: str = Field(min_length=1, max_length=128)
 
 
+class SettingsUnlockRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    unlock_code: str = Field(min_length=16, max_length=128)
+
+
 @contextmanager
 def connect_db():
     db = sqlite3.connect(DB_PATH)
     db.execute("CREATE TABLE IF NOT EXISTS sessions (session_id TEXT PRIMARY KEY, state TEXT NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS guardian_outbox (event_id TEXT PRIMARY KEY, envelope TEXT NOT NULL, expires_at REAL NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS websocket_tickets (token_hash TEXT PRIMARY KEY, expires_at REAL NOT NULL)")
-    db.execute("CREATE TABLE IF NOT EXISTS enrollment (code_hash TEXT PRIMARY KEY, expires_at REAL NOT NULL)")
+    db.execute("CREATE TABLE IF NOT EXISTS enrollment (code_hash TEXT PRIMARY KEY, expires_at REAL NOT NULL, consumed INTEGER NOT NULL DEFAULT 0)")
     db.execute("CREATE TABLE IF NOT EXISTS incidents (event_id TEXT PRIMARY KEY, session_id TEXT NOT NULL, created_at TEXT NOT NULL, risk_level TEXT NOT NULL, payload TEXT NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS device_credentials (device_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS processed_messages (message_id TEXT PRIMARY KEY)")
-    db.execute("CREATE TABLE IF NOT EXISTS pairing_state (id INTEGER PRIMARY KEY CHECK (id = 1), used INTEGER NOT NULL)")
+    db.execute("CREATE TABLE IF NOT EXISTS pairing_state (id INTEGER PRIMARY KEY CHECK (id = 1), used INTEGER NOT NULL, bootstrap_disabled INTEGER NOT NULL DEFAULT 0)")
+    if "consumed" not in {row[1] for row in db.execute("PRAGMA table_info(enrollment)")}:
+        db.execute("ALTER TABLE enrollment ADD COLUMN consumed INTEGER NOT NULL DEFAULT 0")
+    if "bootstrap_disabled" not in {row[1] for row in db.execute("PRAGMA table_info(pairing_state)")}:
+        db.execute("ALTER TABLE pairing_state ADD COLUMN bootstrap_disabled INTEGER NOT NULL DEFAULT 0")
+    db.execute("CREATE TABLE IF NOT EXISTS bridge_identity (id INTEGER PRIMARY KEY CHECK (id = 1), installation_id TEXT NOT NULL)")
+    db.execute("INSERT OR IGNORE INTO bridge_identity VALUES (1, ?)", (str(uuid.uuid4()),))
+    db.execute("CREATE TABLE IF NOT EXISTS settings_grants (code_hash TEXT PRIMARY KEY, expires_at REAL NOT NULL, device_token_hash TEXT NOT NULL)")
     db.commit()
     try:
         yield db
@@ -114,8 +125,9 @@ async def lifespan(_: FastAPI):
         active_sessions.clear()
         active_sessions.update({row[0]: json.loads(row[1]) for row in db.execute("SELECT session_id, state FROM sessions")})
         code = os.getenv("PAIRING_CODE")
-        if code:
-            db.execute("INSERT OR IGNORE INTO enrollment VALUES (?, ?)", (hashlib.sha256(code.encode()).hexdigest(), time.time() + 300))
+        disabled = db.execute("SELECT bootstrap_disabled FROM pairing_state WHERE id = 1").fetchone()
+        if code and not (disabled and disabled[0]):
+            db.execute("INSERT OR IGNORE INTO enrollment (code_hash, expires_at) VALUES (?, ?)", (hashlib.sha256(code.encode()).hexdigest(), time.time() + 300))
         # Existing plaintext prototype incidents are sanitized and encrypted before serving.
         for event_id, raw in db.execute("SELECT event_id, payload FROM incidents").fetchall():
             event = json.loads(raw)
@@ -127,6 +139,11 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="Guardian Shield AI Bridge", version="0.1.0", lifespan=lifespan)
 
 
+@app.exception_handler(RequestValidationError)
+async def sanitized_validation_error(_: Request, __: RequestValidationError) -> JSONResponse:
+    return JSONResponse(status_code=422, content={"detail": "Invalid request"})
+
+
 @app.get("/health")
 async def health() -> dict[str, str]:
     return {"status": "ok", "mode": "local"}
@@ -134,23 +151,73 @@ async def health() -> dict[str, str]:
 
 @app.post("/api/v1/pair")
 async def pair(request: PairRequest) -> dict[str, str]:
-    expected = os.getenv("PAIRING_CODE")
-    if not constant_time_match(request.pairing_code, expected):
-        raise HTTPException(status_code=403, detail="Pairing code is invalid, expired, or already used")
     token = secrets.token_urlsafe(32)
     with connect_db() as db:
         code_hash = hashlib.sha256(request.pairing_code.encode()).hexdigest()
-        db.execute("INSERT OR IGNORE INTO enrollment VALUES (?, ?)", (code_hash, started_at.timestamp() + 300))
-        expiry = db.execute("SELECT expires_at FROM enrollment WHERE code_hash = ?", (code_hash,)).fetchone()[0]
-        if expiry <= time.time():
-            raise HTTPException(status_code=403, detail="Pairing code expired")
-        db.execute("INSERT OR IGNORE INTO pairing_state (id, used) VALUES (1, 0)")
-        changed = db.execute("UPDATE pairing_state SET used = 1 WHERE id = 1 AND used = 0").rowcount
-        if not changed:
+        if constant_time_match(request.pairing_code, os.getenv("PAIRING_CODE")):
+            db.execute("INSERT OR IGNORE INTO pairing_state (id, used) VALUES (1, 0)")
+            disabled = db.execute("SELECT bootstrap_disabled FROM pairing_state WHERE id = 1").fetchone()[0]
+            if not disabled:
+                db.execute("INSERT OR IGNORE INTO enrollment (code_hash, expires_at) VALUES (?, ?)", (code_hash, time.time() + 300))
+        row = db.execute("SELECT expires_at, consumed FROM enrollment WHERE code_hash = ?", (code_hash,)).fetchone()
+        if not row or row[0] <= time.time() or row[1]:
+            raise HTTPException(status_code=403, detail="Pairing code is invalid, expired, or already used")
+        if constant_time_match(request.pairing_code, os.getenv("PAIRING_CODE")):
+            db.execute("INSERT OR IGNORE INTO pairing_state (id, used) VALUES (1, 0)")
+            used = db.execute("SELECT used FROM pairing_state WHERE id = 1").fetchone()[0]
+            if used:
+                raise HTTPException(status_code=403, detail="Pairing code is invalid, expired, or already used")
+            db.execute("UPDATE pairing_state SET used = 1 WHERE id = 1")
+        changed = db.execute("UPDATE enrollment SET consumed = 1 WHERE code_hash = ? AND expires_at > ? AND consumed = 0", (code_hash, time.time())).rowcount
+        if changed != 1:
             raise HTTPException(status_code=403, detail="Pairing code is invalid, expired, or already used")
         db.execute("DELETE FROM device_credentials")
         db.execute("INSERT INTO device_credentials VALUES (?, ?)", (request.device_id, hashlib.sha256(token.encode()).hexdigest()))
+        db.execute("DELETE FROM settings_grants")
+    for ws in tuple(clients["elderly"]):
+        try:
+            await ws.close(code=4403, reason="credentials rotated")
+        except Exception:
+            pass
+        clients["elderly"].discard(ws)
     return {"status": "paired", "device_id": request.device_id, "device_token": token}
+
+
+@app.post("/api/v1/guardian/enrollment")
+async def issue_enrollment(_: str = Depends(role_dependency("guardian"))) -> dict[str, Any]:
+    code = secrets.token_urlsafe(24)
+    now = time.time()
+    with connect_db() as db:
+        db.execute("INSERT OR IGNORE INTO pairing_state (id, used) VALUES (1, 0)")
+        db.execute("UPDATE pairing_state SET bootstrap_disabled = 1 WHERE id = 1")
+        db.execute("UPDATE enrollment SET expires_at = 0 WHERE consumed = 0")
+        db.execute("INSERT INTO enrollment (code_hash, expires_at) VALUES (?, ?)", (hashlib.sha256(code.encode()).hexdigest(), now + 300))
+    return {"pairing_code": code, "expires_in": 300}
+
+
+@app.post("/api/v1/guardian/settings-unlock")
+async def issue_settings_unlock(_: str = Depends(role_dependency("guardian"))) -> dict[str, Any]:
+    code = secrets.token_urlsafe(24)
+    with connect_db() as db:
+        device = db.execute("SELECT token_hash FROM device_credentials LIMIT 1").fetchone()
+        if not device:
+            raise HTTPException(status_code=409, detail="No paired device")
+        db.execute("DELETE FROM settings_grants")
+        db.execute("INSERT INTO settings_grants VALUES (?, ?, ?)", (hashlib.sha256(code.encode()).hexdigest(), time.time() + 300, device[0]))
+    return {"unlock_code": code, "expires_in": 300}
+
+
+@app.post("/api/v1/settings/unlock")
+async def redeem_settings_unlock(request: SettingsUnlockRequest, _: str = Depends(role_dependency("elderly"))) -> dict[str, Any]:
+    code_hash = hashlib.sha256(request.unlock_code.encode()).hexdigest()
+    with connect_db() as db:
+        device = db.execute("SELECT token_hash FROM device_credentials LIMIT 1").fetchone()
+        if not device:
+            raise HTTPException(status_code=403, detail="Settings grant invalid or expired")
+        changed = db.execute("DELETE FROM settings_grants WHERE code_hash = ? AND expires_at > ? AND device_token_hash = ?", (code_hash, time.time(), device[0])).rowcount
+        if changed != 1:
+            raise HTTPException(status_code=403, detail="Settings grant invalid or expired")
+    return {"status": "unlocked", "expires_in": 300}
 
 
 @app.post("/api/v1/session/start")
@@ -173,7 +240,9 @@ async def end_session(request: SessionRequest, _: str = Depends(role_dependency(
 
 @app.get("/api/v1/session/status")
 async def session_status(_: str = Depends(role_dependency("elderly"))) -> dict[str, Any]:
-    return {"sessions": active_sessions, "ai_connected": bool(clients["ai"]), "guardian_connected": bool(clients["guardian"])}
+    with connect_db() as db:
+        installation_id = db.execute("SELECT installation_id FROM bridge_identity WHERE id = 1").fetchone()[0]
+    return {"sessions": active_sessions, "ai_connected": bool(clients["ai"]), "guardian_connected": bool(clients["guardian"]), "installation_id": installation_id}
 
 
 @app.get("/api/v1/incidents")
@@ -205,15 +274,22 @@ async def authorized_ws(ws: WebSocket, role: str) -> bool:
     return True
 
 
-async def broadcast(role: str, payload: dict[str, Any]) -> None:
+async def broadcast(role: str, payload: dict[str, Any]) -> int:
     stale = []
+    sent = 0
     for ws in tuple(clients[role]):
         try:
             await asyncio.wait_for(ws.send_json(payload), timeout=2)
+            sent += 1
         except Exception:
             stale.append(ws)
     for ws in stale:
         clients[role].discard(ws)
+    return sent
+
+
+def device_connected() -> bool:
+    return any(valid_token("elderly", ws.headers.get("authorization", "").removeprefix("Bearer ")) for ws in tuple(clients["elderly"]))
 
 
 async def event_socket(ws: WebSocket, role: str) -> None:
@@ -242,6 +318,11 @@ async def event_socket(ws: WebSocket, role: str) -> None:
             except (ValueError, UnicodeError, TypeError, KeyError):
                 await ws.send_json({"event_type": "error", "detail": "Invalid JSON"})
                 continue
+            if role == "elderly":
+                current_token = ws.headers.get("authorization", "").removeprefix("Bearer ")
+                if not valid_token(role, current_token):
+                    await ws.close(code=4403, reason="credentials rotated")
+                    return
             if not isinstance(event, dict) or event.get("schema_version") != "1.0":
                 await ws.send_json({"event_type": "error", "detail": "Invalid event envelope"})
                 continue
@@ -282,6 +363,8 @@ async def event_socket(ws: WebSocket, role: str) -> None:
                 if event_type == "guardian_command":
                     with connect_db() as db:
                         inserted = db.execute("INSERT OR IGNORE INTO processed_messages VALUES (?)", (event["command_id"],)).rowcount
+                        if inserted and event["action"] == "ACKNOWLEDGE_ALERT":
+                            db.execute("DELETE FROM guardian_outbox WHERE event_id IN (SELECT event_id FROM incidents WHERE session_id = ?)", (event["session_id"],))
                     if not inserted:
                         raise ValueError("Duplicate command")
             except (ValidationError, ValueError):
@@ -312,13 +395,15 @@ async def event_socket(ws: WebSocket, role: str) -> None:
             elif role == "elderly" and event_type in {"transcript", "audio_chunk"}:
                 await broadcast("ai", event)
             elif role == "guardian" and event_type == "guardian_command":
-                if event.get("action") not in {"ACKNOWLEDGE_ALERT", "PLAY_WARNING", "CONTACT_ELDERLY", "SEND_SAFETY_GUIDANCE", "REQUEST_STATUS"}:
-                    await ws.send_json({"event_type": "error", "detail": "Unsupported guardian command"})
-                    continue
-                if event["action"] == "ACKNOWLEDGE_ALERT":
-                    with connect_db() as db:
-                        db.execute("DELETE FROM guardian_outbox WHERE event_id IN (SELECT event_id FROM incidents WHERE session_id = ?)", (event["session_id"],))
-                await broadcast("elderly", event)
+                action = event["action"]
+                result = {"schema_version": "1.0", "event_type": "guardian_command_result", "command_id": event["command_id"], "session_id": event["session_id"], "action": action}
+                if action == "REQUEST_STATUS":
+                    result.update(outcome="status", session_active=event["session_id"] in active_sessions, device_connected=device_connected())
+                else:
+                    forwarded = await broadcast("elderly", event)
+                    result["outcome"] = "acknowledged" if action == "ACKNOWLEDGE_ALERT" else ("forwarded" if forwarded else "device_unavailable")
+                validators["guardian_command_result"].validate(result)
+                await ws.send_json(result)
             else:
                 await ws.send_json({"event_type": "error", "detail": "Event not allowed for this role"})
     except WebSocketDisconnect:

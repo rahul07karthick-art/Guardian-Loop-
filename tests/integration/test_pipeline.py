@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -52,9 +53,17 @@ class PipelineTests(unittest.TestCase):
                 self.assertEqual(elderly.receive_json()['risk_score'], 80)
                 guardian.send_json(dict(schema_version='1.0', event_type='guardian_command', command_id='ack-one', session_id='demo-session', action='ACKNOWLEDGE_ALERT', issued_by='guardian_001', timestamp=datetime.now(timezone.utc).isoformat()))
                 self.assertEqual(elderly.receive_json()['action'], 'ACKNOWLEDGE_ALERT')
+                self.assertEqual(guardian.receive_json()['outcome'], 'acknowledged')
                 with server.connect_db() as db:
                     self.assertEqual(db.execute('SELECT COUNT(*) FROM guardian_outbox').fetchone()[0], 0)
                     self.assertNotIn('123456', str(db.execute('SELECT payload FROM incidents').fetchall()))
+                ai.send_json(risk(event_id='risk-two'))
+                self.assertEqual(guardian.receive_json()['event_type'], 'encrypted_alert')
+                elderly.receive_json()
+                guardian.send_json(dict(schema_version='1.0', event_type='guardian_command', command_id='ack-one', session_id='demo-session', action='ACKNOWLEDGE_ALERT', issued_by='guardian_001', timestamp=datetime.now(timezone.utc).isoformat()))
+                self.assertEqual(guardian.receive_json()['event_type'], 'error')
+                with server.connect_db() as db:
+                    self.assertEqual(db.execute('SELECT COUNT(*) FROM guardian_outbox').fetchone()[0], 1)
                 elderly.send_json(audio)
                 self.assertEqual(elderly.receive_json()['event_type'], 'error')
             with self.assertRaises(WebSocketDisconnect):
@@ -90,3 +99,85 @@ class PipelineTests(unittest.TestCase):
             with client.websocket_connect('/ws/ai', headers={'Authorization': 'Bearer ai-test-token'}) as ai:
                 ai.send_json({'schema_version': '1.0', 'event_type': []})
                 self.assertEqual(ai.receive_json()['event_type'], 'error')
+
+    def test_guardian_can_issue_one_use_enrollment_and_status_has_installation_id(self):
+        guardian = {'Authorization': 'Bearer guardian-test-token'}
+        with TestClient(server.app) as client:
+            issued = client.post('/api/v1/guardian/enrollment', headers=guardian)
+            self.assertEqual(issued.status_code, 200)
+            grant = issued.json()['pairing_code']
+            first = client.post('/api/v1/pair', json={'pairing_code': grant, 'device_id': 'replacement'})
+            self.assertEqual(first.status_code, 200)
+            headers = {'Authorization': 'Bearer ' + first.json()['device_token']}
+            status = client.get('/api/v1/session/status', headers=headers).json()
+            self.assertRegex(status['installation_id'], r'^[0-9a-f-]{36}$')
+            again = client.post('/api/v1/pair', json={'pairing_code': grant, 'device_id': 'second'})
+            self.assertEqual(again.status_code, 403)
+
+    def test_new_guardian_grant_supersedes_bootstrap_and_prior_grant(self):
+        guardian = {'Authorization': 'Bearer guardian-test-token'}
+        with TestClient(server.app) as client:
+            previous = client.post('/api/v1/guardian/enrollment', headers=guardian).json()['pairing_code']
+            current = client.post('/api/v1/guardian/enrollment', headers=guardian).json()['pairing_code']
+            for code in ('test-enrollment-code', previous):
+                result = client.post('/api/v1/pair', json={'pairing_code': code, 'device_id': 'phone'})
+                self.assertEqual(result.status_code, 403)
+            self.assertEqual(client.post('/api/v1/pair', json={'pairing_code': current, 'device_id': 'phone'}).status_code, 200)
+
+    def test_repair_preserves_session_and_bridge_identity(self):
+        with TestClient(server.app) as client:
+            old_headers = self.start(client)
+            before = client.get('/api/v1/session/status', headers=old_headers).json()
+            grant = client.post('/api/v1/guardian/enrollment', headers={'Authorization': 'Bearer guardian-test-token'}).json()['pairing_code']
+            paired = client.post('/api/v1/pair', json={'pairing_code': grant, 'device_id': 'replacement'})
+            self.assertEqual(paired.status_code, 200)
+            new_headers = {'Authorization': 'Bearer ' + paired.json()['device_token']}
+            after = client.get('/api/v1/session/status', headers=new_headers).json()
+            self.assertEqual(after['installation_id'], before['installation_id'])
+            self.assertIn('demo-session', after['sessions'])
+
+    def test_issued_enrollment_expires_and_validation_does_not_echo_secret(self):
+        with TestClient(server.app) as client:
+            issued = client.post('/api/v1/guardian/enrollment', headers={'Authorization': 'Bearer guardian-test-token'})
+            self.assertEqual(issued.status_code, 200)
+            code = issued.json()['pairing_code']
+            with server.connect_db() as db:
+                db.execute('UPDATE enrollment SET expires_at = 0 WHERE code_hash = ?', (hashlib.sha256(code.encode()).hexdigest(),))
+            rejected = client.post('/api/v1/pair', json={'pairing_code': code, 'device_id': 'phone'})
+            self.assertEqual(rejected.status_code, 403)
+            invalid = client.post('/api/v1/pair', json={'pairing_code': 'secret', 'device_id': 'phone'})
+            self.assertEqual(invalid.status_code, 422)
+            self.assertNotIn('secret', invalid.text)
+
+    def test_settings_unlock_is_single_use_and_bound_to_current_pairing(self):
+        guardian = {'Authorization': 'Bearer guardian-test-token'}
+        with TestClient(server.app) as client:
+            elderly = self.start(client)
+            issued = client.post('/api/v1/guardian/settings-unlock', headers=guardian)
+            self.assertEqual(issued.status_code, 200)
+            code = issued.json()['unlock_code']
+            redeemed = client.post('/api/v1/settings/unlock', headers=elderly, json={'unlock_code': code})
+            self.assertEqual(redeemed.status_code, 200)
+            self.assertEqual(client.post('/api/v1/settings/unlock', headers=elderly, json={'unlock_code': code}).status_code, 403)
+
+    def test_settings_grant_cannot_unlock_after_device_credential_rotation(self):
+        guardian = {'Authorization': 'Bearer guardian-test-token'}
+        with TestClient(server.app) as client:
+            elderly = self.start(client)
+            code = client.post('/api/v1/guardian/settings-unlock', headers=guardian).json()['unlock_code']
+            grant = client.post('/api/v1/guardian/enrollment', headers=guardian).json()['pairing_code']
+            paired = client.post('/api/v1/pair', json={'pairing_code': grant, 'device_id': 'replacement'})
+            new_elderly = {'Authorization': 'Bearer ' + paired.json()['device_token']}
+            self.assertEqual(client.post('/api/v1/settings/unlock', headers=new_elderly, json={'unlock_code': code}).status_code, 403)
+            self.assertEqual(client.post('/api/v1/settings/unlock', headers=elderly, json={'unlock_code': code}).status_code, 403)
+
+    def test_non_status_command_reports_unavailable_without_phone(self):
+        with TestClient(server.app) as client:
+            self.start(client)
+            command = dict(schema_version='1.0', event_type='guardian_command', command_id='guidance-offline', session_id='demo-session', action='SEND_SAFETY_GUIDANCE', issued_by='guardian_001', timestamp=datetime.now(timezone.utc).isoformat())
+            with client.websocket_connect('/ws/guardian', headers={'Authorization': 'Bearer guardian-test-token'}) as guardian:
+                guardian.receive_json()
+                guardian.send_json(command)
+                result = guardian.receive_json()
+                self.assertEqual(result['outcome'], 'device_unavailable')
+                self.assertEqual(result['action'], 'SEND_SAFETY_GUIDANCE')
