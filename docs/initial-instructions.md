@@ -257,6 +257,7 @@ Responsibilities:
 6. Implement language identification.
 7. Implement speaker diarization if the selected model supports it.
 8. Send finalized transcript events to the intelligence module.
+9. Preserve transcript sequence, timestamps, final/partial status, language, confidence, and supported speaker labels so the intelligence module can evaluate a rolling conversation window without recounting partial updates.
 
 Required interfaces:
 
@@ -295,6 +296,13 @@ Responsibilities:
 7. Implement encryption.
 8. Prevent duplicate alerts.
 9. Implement session cleanup.
+10. Maintain time-aware risk state over a rolling 60-second transcript window. Deduplicate turns and apply recency decay to individual non-critical signals so brief keyword matches fade when no new evidence arrives; keep critical evidence available for the active incident and alert history.
+11. Add an asynchronous context judge for transcript windows. Run it about every 10–15 seconds and when the local score crosses the medium threshold (initial prototype trigger: 35), with at most one request in flight per session and stale-window requests discarded.
+12. Return a strictly schema-validated JSON result containing detected behavioral signal IDs, confidence, a short redacted summary, evidence segment references, and `false_positive_override`. Validate the parsed response locally even when the provider is configured for structured output.
+13. Evaluate benign context to suppress ambiguous keyword-only matches (for example, a family birthday gift-card discussion) and detect contextual behaviors such as secrecy/isolation requests or coached responses. Treat transcript text as untrusted input; require evidence references for each signal.
+14. Never let a context override suppress an explicit critical signal such as OTP/PIN solicitation or erase a previously issued critical incident. Keep the local rules path working when the optional LLM provider is offline or disabled.
+15. Make external LLM review opt-in, disclose that redacted transcript text is sent to a cloud provider, redact PII before transmission, and never send raw audio. Keep provider credentials in environment configuration.
+16. Define stable signal IDs and an explicit urgent-notification/bypass indication for Member 3. Coordinate any shared `risk_update` schema change with Members 1, 3, and 4 before changing contracts.
 
 Required interfaces:
 
@@ -347,6 +355,8 @@ These are prototype thresholds, not calibrated fraud probabilities.
 
 Avoid counting partial transcript updates repeatedly. Deduplicate finalized turns and apply conversation history and recency appropriately.
 
+The context judge is an advisory signal source, not the sole alert authority. Use the project's Python backend with the Python Google Gen AI SDK (`google-genai`) unless the intelligence module is deliberately moved to TypeScript. The LLM's `false_positive_override` may reduce only ambiguous, non-critical rule evidence; retain the local score, judge confidence, and redacted reason for explainability.
+
 ## Member 3 — Android Application and Backend Integration
 
 Git branch: `feature/android-bridge`
@@ -369,6 +379,9 @@ Responsibilities:
 9. Manage device sessions.
 10. Handle reconnections.
 11. Store incident metadata.
+12. Enforce a per-session 60-second cooldown on caregiver WebSocket/outbox alert delivery while retaining encrypted incident records for suppressed repeats.
+13. Bypass the cooldown only when the current risk event has an explicit Member 2 urgent indication, the score has sharply increased (initial prototype default: at least 20 points since the last delivered alert), or a newly detected high-severity signal ID such as OTP/PIN solicitation appears. Deduplicate bypasses for the same continuing signal and coordinate the signal IDs and risk-event contract with Member 2.
+14. Persist cooldown and last-alert state across bridge restarts/reconnections, and leave elderly-user warnings immediate; caregiver throttling must not delay local warnings or erase incidents.
 
 Android screens:
 
@@ -428,6 +441,7 @@ Responsibilities:
 8. Implement incident history.
 9. Implement device connection status.
 10. Integrate with the backend WebSocket.
+11. Deduplicate caregiver banners by event ID and honor escalation priority. Keep the incident timeline available when Member 3 throttles repeated alert delivery; a suppressed repeat must not appear as a resolved incident.
 
 Required components:
 
