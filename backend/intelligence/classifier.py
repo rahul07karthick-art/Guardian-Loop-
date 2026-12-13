@@ -1,9 +1,10 @@
-"""Small standard-library Naive Bayes corroborator trained on conversation splits."""
+"""Project-specific, standard-library Naive Bayes text classifier."""
 
 from __future__ import annotations
 
 from collections import Counter
 import csv
+import json
 import math
 from pathlib import Path
 import re
@@ -21,7 +22,8 @@ class NaiveBayesScamClassifier:
 
     @staticmethod
     def tokenize(text: str) -> list[str]:
-        return [token.lower() for token in _TOKEN.findall(text)]
+        words = [token.lower() for token in _TOKEN.findall(text)]
+        return words + [f"{left} {right}" for left, right in zip(words, words[1:])]
 
     def fit(self, rows: list[dict[str, str]]) -> "NaiveBayesScamClassifier":
         self.docs.clear()
@@ -65,6 +67,33 @@ class NaiveBayesScamClassifier:
         delta = max(-40.0, min(40.0, scores["scam"] - scores["benign"]))
         return 1.0 / (1.0 + math.exp(-delta))
 
+    def to_dict(self) -> dict:
+        return {
+            "model_type": "multinomial_naive_bayes_word_unigram_bigram",
+            "model_version": 1,
+            "training_examples": self.training_examples,
+            "document_counts": dict(self.docs),
+            "token_counts": {label: dict(counts) for label, counts in self.tokens.items()},
+        }
+
+    def save(self, path: str | Path) -> None:
+        target = Path(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(self.to_dict(), ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+    @classmethod
+    def load(cls, path: str | Path) -> "NaiveBayesScamClassifier":
+        value = json.loads(Path(path).read_text(encoding="utf-8"))
+        if value.get("model_type") != "multinomial_naive_bayes_word_unigram_bigram" or value.get("model_version") != 1:
+            raise ValueError("unsupported local NLP model artifact")
+        model = cls()
+        model.docs = Counter(value["document_counts"])
+        model.tokens = {label: Counter(value["token_counts"].get(label, {})) for label in ("scam", "benign")}
+        model.vocabulary = set(model.tokens["scam"]) | set(model.tokens["benign"])
+        if sum(model.docs.values()) != value.get("training_examples"):
+            raise ValueError("NLP model artifact training count is inconsistent")
+        return model
+
 
 _DEFAULT: NaiveBayesScamClassifier | None = None
 
@@ -72,6 +101,12 @@ _DEFAULT: NaiveBayesScamClassifier | None = None
 def default_classifier() -> NaiveBayesScamClassifier:
     global _DEFAULT
     if _DEFAULT is None:
+        model_path = Path(__file__).with_name("models") / "guardian_shield_nb.json"
         dataset = Path(__file__).with_name("guardian_shield_dataset.csv")
-        _DEFAULT = NaiveBayesScamClassifier.from_csv(dataset) if dataset.exists() else NaiveBayesScamClassifier()
+        if model_path.exists():
+            _DEFAULT = NaiveBayesScamClassifier.load(model_path)
+        elif dataset.exists():
+            _DEFAULT = NaiveBayesScamClassifier.from_csv(dataset)
+        else:
+            _DEFAULT = NaiveBayesScamClassifier()
     return _DEFAULT

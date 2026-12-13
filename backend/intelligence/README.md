@@ -1,6 +1,6 @@
 # Scam intelligence and security (Member 2)
 
-Local-first intelligence that consumes finalized `transcript` events and returns redacted `risk_update` objects. The initial detector combines explainable multilingual phrase rules with a tiny offline Naive Bayes corroborator trained on the supplied corpus's `train` split; the model can adjust confidence only for existing rule findings and cannot raise alerts alone. Its scores are prototype heuristics, not fraud probabilities.
+Local-first intelligence that consumes finalized `transcript` events and returns redacted `risk_update` objects. Detection combines explainable multilingual phrase rules with a project-trained offline Naive Bayes text classifier. The classifier can contribute a low-weight English signal when it finds scam-like language outside the rules; it cannot independently trigger a guardian alert. Scores are prototype heuristics, not fraud probabilities.
 
 ## Run
 
@@ -9,6 +9,7 @@ From repository root:
 ```powershell
 python -m unittest discover -s tests/intelligence -v
 python backend/intelligence/prepare_dataset.py
+python backend/intelligence/train_nlp_model.py
 python backend/intelligence/evaluate_classifier.py
 ```
 
@@ -46,11 +47,11 @@ Partial events are staged and do not score until a final event with that sequenc
 
 ## Security and context judge
 
-PII redaction happens before dashboard evidence and before any optional judge prompt. Raw audio is never accepted by this module. Guardian payloads can be encrypted with AES-GCM via `encrypt_alert(payload, guardian_key)`; use a fresh per-guardian secret delivered through authenticated pairing, not a hard-coded key.
+PII redaction happens before dashboard evidence is created. Raw audio is never accepted by this module. Guardian payloads can be encrypted with AES-GCM via `encrypt_alert(payload, guardian_key)`; use the provisioned 32-byte guardian key, never a hard-coded key.
 
-`ContextEngine` accepts an async judge callable and validates its result locally, including signal IDs and evidence references. It sends only PII-redacted transcript text. Cloud review is disabled unless `GUARDIAN_CONTEXT_REVIEW=1`; credentials belong in environment configuration. To configure the optional Google Gen AI provider, install `backend/intelligence/requirements-cloud.txt`, set `GOOGLE_API_KEY`, then pass `make_google_genai_judge()` into `ContextEngine`. **This sends redacted transcript text to Google's cloud service.** Transcript text is treated as untrusted data in the provider prompt. No provider is configured by default. LLM review remains advisory and must never suppress OTP/PIN evidence or an already-issued critical incident.
+`ContextEngine` performs asynchronous review locally with the project-trained classifier and phrase rules. It validates signal IDs and evidence references, and can discount only ambiguous non-critical matches with supporting benign context. It has no API client, credentials, provider option, or network call. Transcript content remains on the device running the backend.
 
-After a validated review, call `RiskEngine.apply_context_judgement(session_id, result)`. A false-positive override can discount only ambiguous, cited, non-critical rules. The event explanation retains the local pre-review score, judge confidence, and redacted reason; critical evidence remains in the active incident.
+The bridge adapter runs this local review after transcript updates. A false-positive override can discount only ambiguous, cited, non-critical rules. The event explanation retains the local pre-review score, model confidence, and redacted reason; critical evidence remains in the active incident.
 
 ## Member 3 integration note
 
@@ -58,4 +59,4 @@ The module emits the shared v1 `risk_update` shape and uses the repository's opt
 
 ## Limitations
 
-Tamil and Hindi patterns are a starter set, not validated language coverage. The rule model can miss paraphrases and produce false positives. The supplied corpus is English-only; its held-out metrics are not production-calibrated fraud accuracy and do not demonstrate Tamil or Hindi performance.
+The project NLP model is a small multinomial Naive Bayes classifier trained exclusively from the supplied English corpus. It is a text classifier, not a general LLM. Its score is a ranking signal, not a calibrated fraud probability. Tamil and Hindi patterns use starter rules only and do not use the English model. The held-out corpus metrics are not production fraud accuracy.

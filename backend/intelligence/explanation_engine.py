@@ -5,6 +5,7 @@ from __future__ import annotations
 from .signals import SIGNALS
 
 _ACTIONS = {
+    "MODEL_SCAM_CLASSIFICATION": "Pause before acting. Do not share codes, passwords, or financial details; verify the caller through an official contact channel.",
     "OTP_SOLICITATION": "Do not share any OTP. End the call and contact your bank using its official number.",
     "PIN_SOLICITATION": "Never share your PIN. End the call and contact your bank using its official number.",
     "REMOTE_ACCESS_REQUEST": "Do not install the app or share your screen. Ask a trusted person for help.",

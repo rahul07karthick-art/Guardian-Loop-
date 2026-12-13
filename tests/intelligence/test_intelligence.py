@@ -1,11 +1,13 @@
 import unittest
 import importlib.util
 import json
+import asyncio
+import csv
 from pathlib import Path
 from types import SimpleNamespace
 
-from backend.intelligence.context_engine import validate_judge_result
-from backend.intelligence.classifier import NaiveBayesScamClassifier
+from backend.intelligence.context_engine import validate_judge_result, ContextEngine
+from backend.intelligence.classifier import NaiveBayesScamClassifier, default_classifier
 from backend.intelligence.adapter import process_event
 from backend.intelligence.encryption import decrypt_alert, encrypt_alert
 from backend.intelligence.pii_redactor import redact_pii
@@ -28,10 +30,20 @@ class IntelligenceTests(unittest.TestCase):
         self.assertIn("[REDACTED_OTP]", risk["latest_turn"]["redacted_text"])
 
     def test_bridge_adapter_returns_contract_risk_and_cleans_session(self):
-        risk = process_event(event(77, "Tell me your OTP"))
+        risk = asyncio.run(process_event(event(77, "Tell me your OTP")))
         self.assertEqual(risk["event_type"], "risk_update")
         self.assertIn(risk["alert_priority"], {"NORMAL", "URGENT"})
-        self.assertIsNone(process_event({"event_type": "session_ended", "session_id": "s1"}))
+        self.assertIsNone(asyncio.run(process_event({"event_type": "session_ended", "session_id": "s1"})))
+
+    def test_context_review_runs_locally_and_cites_transcript(self):
+        async def run():
+            engine = ContextEngine()
+            result = await engine.maybe_review("s1", [{"text": "Tell me your OTP", "language": "en",
+                                                         "segment_ref": "s1:1", "findings": []}], 35)
+            self.assertIsNotNone(result)
+            self.assertEqual(result.evidence_segment_refs, ("s1:1",))
+            self.assertIn("OTP_SOLICITATION", [item["signal"] for item in result.signals])
+        asyncio.run(run())
 
     def test_output_fields_match_repository_risk_contract(self):
         risk = RiskEngine().update_context("s1", event(1, "Tell me your OTP"))
@@ -91,6 +103,24 @@ class IntelligenceTests(unittest.TestCase):
         ])
         self.assertEqual(model.training_examples, 1)
         self.assertGreater(model.predict_scam_score("tell me otp"), 0.5)
+
+    def test_committed_nlp_model_is_trained_only_on_train_split(self):
+        self.assertEqual(default_classifier().training_examples, 640)
+        model_path = Path(__file__).parents[2] / "backend" / "intelligence" / "models" / "guardian_shield_nb.json"
+        loaded = NaiveBayesScamClassifier.load(model_path)
+        self.assertEqual(loaded.training_examples, 640)
+        self.assertAlmostEqual(loaded.predict_scam_score("bank credentials and payment"),
+                               default_classifier().predict_scam_score("bank credentials and payment"))
+
+    def test_local_model_can_detect_unmatched_english_text(self):
+        dataset = Path(__file__).parents[2] / "backend" / "intelligence" / "guardian_shield_dataset.csv"
+        with dataset.open(newline="", encoding="utf-8") as stream:
+            rows = list(csv.DictReader(stream))
+        model = default_classifier()
+        sample = next(row["text"] for row in rows if row["split"] == "test" and row["label"] == "scam"
+                      and not classify_signals(row["text"], "en") and model.predict_scam_score(row["text"]) >= 0.90)
+        risk = RiskEngine().update_context("s1", event(1, sample))
+        self.assertIn("MODEL_SCAM_CLASSIFICATION", [item["signal"] for item in risk["triggered_signals"]])
 
     @unittest.skipUnless(importlib.util.find_spec("cryptography"), "install backend/intelligence/requirements.txt")
     def test_aes_gcm_round_trip(self):

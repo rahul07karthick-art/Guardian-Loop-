@@ -74,11 +74,21 @@ class RiskEngine:
             now = self._timestamp(event.get("timestamp"))
             language = str(event.get("language", "en"))
             findings = classify_signals(event["text"], language)
-            # The tiny offline model only corroborates rules; it cannot create an alert.
             model_score = default_classifier().predict_scam_score(event["text"])
             if findings and model_score >= 0.75:
                 for finding in findings:
                     finding["confidence"] = round(max(float(finding["confidence"]), model_score * 0.9), 2)
+            elif not findings and language.lower().split("-")[0] == "en" and model_score >= 0.90:
+                # A strong local model result can cover paraphrases outside explicit rules.
+                # It is a moderate-weight signal and cannot independently trigger a guardian alert.
+                findings.append({
+                    "signal": "MODEL_SCAM_CLASSIFICATION",
+                    "label": SIGNALS["MODEL_SCAM_CLASSIFICATION"].label,
+                    "weight": SIGNALS["MODEL_SCAM_CLASSIFICATION"].weight,
+                    "severity": SIGNALS["MODEL_SCAM_CLASSIFICATION"].severity,
+                    "confidence": 0.80,
+                    "evidence_text": redact_pii(event["text"], language)[:180],
+                })
             turn = {
                 "sequence": event["sequence"], "timestamp": now, "speaker": speaker,
                 "language": language, "text": event["text"], "redacted_text": redact_pii(event["text"], language),
@@ -206,6 +216,14 @@ class RiskEngine:
     def clear_session(self, session_id: str) -> None:
         with self._guard:
             self._sessions.pop(session_id, None)
+
+    def context_window(self, session_id: str) -> list[dict]:
+        """Return an in-process snapshot for the local context judge."""
+        state = self._state(session_id)
+        with state.lock:
+            return [{"text": turn["text"], "language": turn["language"],
+                     "segment_ref": turn["segment_ref"], "findings": [dict(f) for f in turn["findings"]]}
+                    for turn in state.turns]
 
     @staticmethod
     def _timestamp(value: Any) -> float:

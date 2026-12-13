@@ -65,6 +65,7 @@ SIGNALS: dict[str, SignalDefinition] = {
         r"\b(?:tell|share|read|confirm|send)\b.{0,35}\b(?:aadhaar|aadhar|social security|full card number|cvv|date of birth|account number)\b",
         r"\b(?:aadhaar|aadhar|cvv)\b.{0,35}\b(?:बताइए|சொல்லுங்கள்)\b",
     ), ("en", "ta", "hi")),
+    "MODEL_SCAM_CLASSIFICATION": SignalDefinition("MODEL_SCAM_CLASSIFICATION", "Locally trained scam-text model match", 10, "medium", (), ("en",)),
 }
 
 _NEGATION = re.compile(r"\b(?:never|don't|do not|never share|shouldn't|should not|avoid|not asking for)\b", re.I)

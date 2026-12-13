@@ -1,4 +1,4 @@
-"""Redact high-risk identifiers before logs, dashboards, or optional cloud review."""
+"""Redact high-risk identifiers before logs and dashboard evidence."""
 
 from __future__ import annotations
 
