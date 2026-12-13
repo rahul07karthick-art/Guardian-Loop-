@@ -17,9 +17,24 @@ import unittest
 import urllib.request
 from websockets.asyncio.client import connect
 from backend.bridge.guardian_cli import issue_qr, send_command
+from backend.bridge.ai_worker import send_adapter_results
+
+
+class RecordingSocket:
+    def __init__(self): self.messages = []
+    async def send(self, message): self.messages.append(json.loads(message))
 
 
 class LiveWorkerTests(unittest.TestCase):
+    def test_adapter_can_return_transcript_and_risk_events_together(self):
+        socket = RecordingSocket()
+        transcript_event = {'event_type': 'transcript', 'text': 'Caller speech'}
+        risk_event = {'event_type': 'risk_update', 'risk_score': 60}
+        asyncio.run(send_adapter_results(socket, transcript_event))
+        asyncio.run(send_adapter_results(socket, [transcript_event, risk_event]))
+        asyncio.run(send_adapter_results(socket, None))
+        self.assertEqual(socket.messages, [transcript_event, transcript_event, risk_event])
+
     def test_capture_transport_to_mock_warning_and_guardian_ack(self):
         with tempfile.TemporaryDirectory() as directory:
             with socket.socket() as probe:

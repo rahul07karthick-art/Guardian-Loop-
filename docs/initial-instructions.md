@@ -330,6 +330,7 @@ clear_session(session_id)
 | S08 | Account suspension threats | 5 |
 | S09 | Unusual payment requests | 5 |
 | S10 | Personal data extraction | 5 |
+| S11 | PIN solicitation | 15 |
 
 Build a hybrid detection system:
 

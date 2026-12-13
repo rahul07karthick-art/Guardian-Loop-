@@ -53,7 +53,10 @@ data class BridgeState(val connection: String = "Not paired", val active: Boolea
     val busy: Boolean = false, val guidance: String = "", val paired: Boolean = false, val sessionRequested: Boolean = false,
     val settingsUnlocked: Boolean = false, val settingsMessage: String = "", val trustedName: String = "", val trustedPhone: String = "", val hasTrustedContact: Boolean = false, val notice: String = "")
 
-class BridgeClient(context: Context, private val update: (BridgeState) -> Unit) {
+data class TranscriptCaption(val sessionId: String, val speaker: String, val language: String, val text: String)
+
+class BridgeClient(context: Context, private val update: (BridgeState) -> Unit,
+    private val transcriptUpdate: (TranscriptCaption) -> Unit = {}) {
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadScheduledExecutor()
     private val http = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
@@ -237,6 +240,12 @@ class BridgeClient(context: Context, private val update: (BridgeState) -> Unit) 
                             }
                             "error" -> { audioConnection = null; emit(state.copy(active = false, guidance = "Audio processing unavailable. Stop and check the local AI processor.")) }
                             "risk_update" -> risk(event)
+                            "transcript" -> if (event.optString("session_id") == saved.optString("session")) {
+                                val text = event.optString("text").trim()
+                                if (text.isNotEmpty()) main.post {
+                                    transcriptUpdate(TranscriptCaption(saved.optString("session"), event.optString("speaker", "UNKNOWN"), event.optString("language"), text))
+                                }
+                            }
                             "guardian_command" -> if (state.active) {
                                 val message = guardianMessage(saved.optString("session"), GuardianCommand(event.optString("session_id"), event.optString("action")))
                                 if (message != null) emit(state.copy(guidance = message))
@@ -262,6 +271,33 @@ class BridgeClient(context: Context, private val update: (BridgeState) -> Unit) 
         val current = generation
         worker.schedule({ if (visible && current == generation) connect() }, delay, TimeUnit.SECONDS)
         delay = (delay * 2).coerceAtMost(30)
+    }
+    fun ensureSessionForScan(onReady: (ready: Boolean, createdByScan: Boolean) -> Unit) = enqueue {
+        if (state.active) {
+            main.post { onReady(true, false) }
+            return@enqueue
+        }
+        if (!visible || !state.paired || state.connection != "Connected" || state.busy) {
+            main.post { onReady(false, false) }
+            return@enqueue
+        }
+        val hadSavedSession = saved.has("session")
+        val id = saved.optString("session").ifEmpty { UUID.randomUUID().toString() }
+        try {
+            if (!hadSavedSession) audioSequence.set(0)
+            saved.put("session", id).remove("pending_stop")
+            store.write(saved)
+            request("/api/v1/session/start", JSONObject().put("session_id", id))
+            emit(state.copy(active = true, sessionRequested = true, busy = false, guidance = ""))
+            main.post { onReady(true, !hadSavedSession) }
+        } catch (_: Exception) {
+            if (!hadSavedSession) {
+                saved.remove("session")
+                runCatching { store.write(saved) }
+            }
+            emit(state.copy(active = false, busy = false, connection = "Could not start a secure session."))
+            main.post { onReady(false, false) }
+        }
     }
     fun session(start: Boolean) = enqueue {
         emit(state.copy(busy = true))

@@ -11,12 +11,19 @@ from unittest.mock import patch
 from datetime import datetime, timezone
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
+from jsonschema import ValidationError
 from backend.bridge import server
 from backend.bridge.alert_crypto import decrypt_alert
 
 
 def risk(session='demo-session', event_id='risk-one'):
     return dict(schema_version='1.0', event_type='risk_update', session_id=session, event_id=event_id, timestamp=datetime.now(timezone.utc).isoformat(), risk_score=80, risk_level='CRITICAL', alert_triggered=True, language='en', privacy_mode='redacted', triggered_signals=[], explanations=['Caller requested OTP 123456'], latest_turn=dict(speaker='UNKNOWN_CALLER', language='en', redacted_text='OTP 123456', is_final=True), recommended_action='Do not share your OTP.')
+
+
+def transcript(session='demo-session', sequence=1):
+    return dict(schema_version='1.0', event_type='transcript', session_id=session, sequence=sequence,
+        timestamp=datetime.now(timezone.utc).isoformat(), speaker='UNKNOWN_CALLER', language='en',
+        text='Please share your one-time code.', confidence=0.9, is_final=True)
 
 
 class PipelineTests(unittest.TestCase):
@@ -58,17 +65,71 @@ class PipelineTests(unittest.TestCase):
                     self.assertEqual(db.execute('SELECT COUNT(*) FROM guardian_outbox').fetchone()[0], 0)
                     self.assertNotIn('123456', str(db.execute('SELECT payload FROM incidents').fetchall()))
                 ai.send_json(risk(event_id='risk-two'))
-                self.assertEqual(guardian.receive_json()['event_type'], 'encrypted_alert')
                 elderly.receive_json()
+                with server.connect_db() as db:
+                    self.assertEqual(db.execute('SELECT COUNT(*) FROM guardian_outbox').fetchone()[0], 0)
                 guardian.send_json(dict(schema_version='1.0', event_type='guardian_command', command_id='ack-one', session_id='demo-session', action='ACKNOWLEDGE_ALERT', issued_by='guardian_001', timestamp=datetime.now(timezone.utc).isoformat()))
                 self.assertEqual(guardian.receive_json()['event_type'], 'error')
-                with server.connect_db() as db:
-                    self.assertEqual(db.execute('SELECT COUNT(*) FROM guardian_outbox').fetchone()[0], 1)
                 elderly.send_json(audio)
                 self.assertEqual(elderly.receive_json()['event_type'], 'error')
             with self.assertRaises(WebSocketDisconnect):
                 with client.websocket_connect('/ws/guardian?ticket=' + ticket):
                     pass
+
+    def test_ai_transcript_is_validated_and_routed_only_to_the_elderly_session(self):
+        with TestClient(server.app) as client:
+            headers = self.start(client)
+            with client.websocket_connect('/ws/ai', headers={'Authorization': 'Bearer ai-test-token'}) as ai, client.websocket_connect('/ws/elderly', headers=headers) as elderly:
+                self.assertEqual(elderly.receive_json()['event_type'], 'connection_state')
+                event = transcript(sequence=1)
+                ai.send_json(event)
+                ai.send_json(risk(event_id='risk-marker'))
+                self.assertEqual(elderly.receive_json(), event)
+                self.assertEqual(elderly.receive_json()['event_id'], 'risk-marker')
+                ai.send_json(transcript(session='wrong-session', sequence=2))
+                self.assertEqual(ai.receive_json()['event_type'], 'error')
+                with server.connect_db() as db:
+                    stored = db.execute('SELECT payload FROM incidents').fetchall()
+                    self.assertEqual(len(stored), 1)
+                    self.assertEqual(decrypt_alert(json.loads(stored[0][0]))['event_type'], 'risk_update')
+
+    def test_risk_event_accepts_optional_alert_priority(self):
+        event = risk()
+        event['alert_priority'] = 'URGENT'
+        server.validators['risk_update'].validate(event)
+        event['alert_priority'] = 'CRITICAL'
+        with self.assertRaises(ValidationError):
+            server.validators['risk_update'].validate(event)
+
+    def test_alert_cooldown_suppresses_repeats_but_allows_escalations(self):
+        normal = risk()
+        state = dict(last_alert_at=100.0, last_alert_score=80, previous_signals=set())
+        self.assertFalse(server.should_deliver_guardian_alert(normal, state, now=110.0))
+        self.assertTrue(server.should_deliver_guardian_alert(normal, state, now=160.0))
+        urgent = dict(normal, alert_priority='URGENT')
+        self.assertTrue(server.should_deliver_guardian_alert(urgent, state, now=110.0))
+        score_jump = dict(normal, risk_score=100)
+        self.assertTrue(server.should_deliver_guardian_alert(score_jump, state, now=110.0))
+        new_otp = dict(normal, triggered_signals=[dict(signal='OTP_SOLICITATION', weight=15, confidence=0.9)])
+        self.assertTrue(server.should_deliver_guardian_alert(new_otp, state, now=110.0))
+        continuing_otp = dict(new_otp)
+        state['previous_signals'] = {'OTP_SOLICITATION'}
+        self.assertFalse(server.should_deliver_guardian_alert(continuing_otp, state, now=110.0))
+
+    def test_cooldown_suppresses_guardian_delivery_but_keeps_each_encrypted_incident(self):
+        with TestClient(server.app) as client:
+            headers = self.start(client)
+            with client.websocket_connect('/ws/ai', headers={'Authorization': 'Bearer ai-test-token'}) as ai, client.websocket_connect('/ws/elderly', headers=headers) as elderly, client.websocket_connect('/ws/guardian', headers={'Authorization': 'Bearer guardian-test-token'}) as guardian:
+                self.assertEqual(elderly.receive_json()['event_type'], 'connection_state')
+                self.assertEqual(guardian.receive_json()['event_type'], 'guardian_ready')
+                ai.send_json(risk(event_id='risk-first'))
+                self.assertEqual(guardian.receive_json()['event_type'], 'encrypted_alert')
+                self.assertEqual(elderly.receive_json()['event_id'], 'risk-first')
+                ai.send_json(risk(event_id='risk-repeat'))
+                self.assertEqual(elderly.receive_json()['event_id'], 'risk-repeat')
+                with server.connect_db() as db:
+                    self.assertEqual(db.execute('SELECT COUNT(*) FROM incidents').fetchone()[0], 2)
+                    self.assertEqual(db.execute('SELECT COUNT(*) FROM guardian_outbox').fetchone()[0], 1)
 
     def test_offline_alert_and_session_survive_restart(self):
         with TestClient(server.app) as client:
@@ -79,6 +140,12 @@ class PipelineTests(unittest.TestCase):
                 elderly.receive_json()
         with TestClient(server.app) as client:
             self.assertIn('demo-session', client.get('/api/v1/session/status', headers=headers).json()['sessions'])
+            with client.websocket_connect('/ws/ai', headers={'Authorization': 'Bearer ai-test-token'}) as ai, client.websocket_connect('/ws/elderly', headers=headers) as elderly:
+                elderly.receive_json()
+                ai.send_json(risk(event_id='risk-after-restart'))
+                self.assertEqual(elderly.receive_json()['event_id'], 'risk-after-restart')
+                with server.connect_db() as db:
+                    self.assertEqual(db.execute('SELECT COUNT(*) FROM guardian_outbox').fetchone()[0], 1)
             with client.websocket_connect('/ws/guardian', headers={'Authorization': 'Bearer guardian-test-token'}) as guardian:
                 self.assertEqual(guardian.receive_json()['recovery_count'], 1)
                 self.assertEqual(decrypt_alert(guardian.receive_json())['event_id'], 'risk-one')

@@ -54,6 +54,9 @@
     "alert_triggered": {
       "type": "boolean"
     },
+    "alert_priority": {
+      "enum": ["NORMAL", "URGENT"]
+    },
     "language": {
       "type": "string"
     },

@@ -33,6 +33,12 @@ Replace the example IP with the bridge's actual address. Open the generated `pai
 
 The QR JSON has `schema_version: "1.0"`, `type: "guardian_pairing"`, `backend_url` (origin only), and `pairing_code`. No arbitrary URL is opened automatically.
 
+## Speakerphone call scan
+
+While paired and connected, enable phone-state access so the app can show whether a cellular call is active. During an active call, tap **Start call scan**, read the consent notice, put the call on speakerphone, and continue only after everyone has consented. The user must grant microphone permission. Capture stops when the user stops it, the call ends, the app leaves the foreground, the processor/session is lost, or the existing two-minute limit is reached. The screen says when no speech reaches transcription after the initial availability check. This is best-effort acoustic capture: Android does not expose both sides of a cellular call to ordinary apps, the caller may not be audible, and caller identity is not verified. The scan does not claim every call is protected.
+
+Live captions require a Member 1 speech adapter that returns events conforming to `contracts/transcript_event.schema.json`. Scam warnings and caregiver alerts require Member 2's real risk events. Member 3's `--mock` worker only emits a clearly labeled synthetic warning and must not be treated as speech recognition or scam detection. Guardian alerts are delivered through the existing encrypted bridge outbox; repeated alerts are cooled down for 60 seconds per session unless marked urgent, risk rises by at least 20 points, or a new OTP/PIN solicitation signal appears.
+
 ## Microphone capture
 
 Start a connected session, then tap **Record microphone** after reading the consent notice. Grant microphone permission in the Android prompt. Permission denial keeps recording off; the app offers a settings shortcut for a permission that has been blocked permanently. Starting a session alone never starts recording.

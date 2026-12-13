@@ -65,6 +65,7 @@ def connect_db():
     db.execute("CREATE TABLE IF NOT EXISTS websocket_tickets (token_hash TEXT PRIMARY KEY, expires_at REAL NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS enrollment (code_hash TEXT PRIMARY KEY, expires_at REAL NOT NULL, consumed INTEGER NOT NULL DEFAULT 0)")
     db.execute("CREATE TABLE IF NOT EXISTS incidents (event_id TEXT PRIMARY KEY, session_id TEXT NOT NULL, created_at TEXT NOT NULL, risk_level TEXT NOT NULL, payload TEXT NOT NULL)")
+    db.execute("CREATE TABLE IF NOT EXISTS guardian_alert_state (session_id TEXT PRIMARY KEY, last_alert_at REAL, last_alert_score INTEGER, previous_signals TEXT NOT NULL DEFAULT '[]')")
     db.execute("CREATE TABLE IF NOT EXISTS device_credentials (device_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS processed_messages (message_id TEXT PRIMARY KEY)")
     db.execute("CREATE TABLE IF NOT EXISTS pairing_state (id INTEGER PRIMARY KEY CHECK (id = 1), used INTEGER NOT NULL, bootstrap_disabled INTEGER NOT NULL DEFAULT 0)")
@@ -89,6 +90,26 @@ def connect_db():
 def save_session(session_id: str):
     with connect_db() as db:
         db.execute("INSERT OR REPLACE INTO sessions VALUES (?, ?)", (session_id, json.dumps(active_sessions[session_id])))
+
+
+HIGH_SEVERITY_ALERT_SIGNALS = {"OTP_SOLICITATION", "PIN_SOLICITATION", "S03", "S11"}
+
+
+def should_deliver_guardian_alert(event: dict[str, Any], state: dict[str, Any] | None, now: float) -> bool:
+    if not event["alert_triggered"] or event["risk_score"] < 70:
+        return False
+    if state is None or state["last_alert_at"] is None:
+        return True
+    if event.get("alert_priority", "NORMAL") == "URGENT":
+        return True
+    last_score = state["last_alert_score"]
+    if last_score is not None and event["risk_score"] - last_score >= 20:
+        return True
+    current_signals = {item["signal"] for item in event["triggered_signals"]}
+    previous_signals = state["previous_signals"]
+    if (current_signals - previous_signals) & HIGH_SEVERITY_ALERT_SIGNALS:
+        return True
+    return now - state["last_alert_at"] >= 60
 
 
 def constant_time_match(provided: str | None, expected: str | None) -> bool:
@@ -234,6 +255,7 @@ async def end_session(request: SessionRequest, _: str = Depends(role_dependency(
     active_sessions.pop(request.session_id, None)
     with connect_db() as db:
         db.execute("DELETE FROM sessions WHERE session_id = ?", (request.session_id,))
+        db.execute("DELETE FROM guardian_alert_state WHERE session_id = ?", (request.session_id,))
     await broadcast("ai", {"event_type": "session_ended", "session_id": request.session_id})
     return {"session_id": request.session_id, "status": "ended"}
 
@@ -335,7 +357,7 @@ async def event_socket(ws: WebSocket, role: str) -> None:
                 await ws.send_json({"event_type": "error", "detail": "Invalid event envelope"})
                 continue
             event_type = event.get("event_type")
-            allowed = {"ai": {"risk_update"}, "elderly": {"transcript", "audio_chunk"}, "guardian": {"guardian_command"}}
+            allowed = {"ai": {"risk_update", "transcript"}, "elderly": {"transcript", "audio_chunk"}, "guardian": {"guardian_command"}}
             if not isinstance(event_type, str) or event_type not in allowed[role]:
                 await ws.send_json({"event_type": "error", "detail": "Event not allowed for this role"})
                 continue
@@ -364,9 +386,10 @@ async def event_socket(ws: WebSocket, role: str) -> None:
                     session["audio_sequence"] = event["sequence"]
                     save_session(event["session_id"])
                 if event_type == "transcript":
-                    if event["sequence"] <= session.get("sequence", 0):
+                    sequence_key = "ai_transcript_sequence" if role == "ai" else "sequence"
+                    if event["sequence"] <= session.get(sequence_key, 0):
                         raise ValueError("Duplicate or out-of-order transcript")
-                    session["sequence"] = event["sequence"]
+                    session[sequence_key] = event["sequence"]
                     save_session(event["session_id"])
                 if event_type == "guardian_command":
                     with connect_db() as db:
@@ -379,7 +402,9 @@ async def event_socket(ws: WebSocket, role: str) -> None:
                 # Never reflect input values: validation errors may contain sensitive text.
                 await ws.send_json({"event_type": "error", "detail": "Invalid, expired, duplicate, or unauthorized event"})
                 continue
-            if role == "ai" and event_type == "risk_update":
+            if role == "ai" and event_type == "transcript":
+                await broadcast("elderly", event)
+            elif role == "ai" and event_type == "risk_update":
                 event_id = event.get("event_id")
                 session_id = event.get("session_id")
                 if not isinstance(event_id, str) or not isinstance(session_id, str):
@@ -391,13 +416,22 @@ async def event_socket(ws: WebSocket, role: str) -> None:
                 except ValueError:
                     await ws.send_json({"event_type": "error", "detail": "Guardian encryption is not provisioned"})
                     continue
+                alert_time = time.time()
+                signal_ids = {item["signal"] for item in event["triggered_signals"]}
                 with connect_db() as db:
                     inserted = db.execute("INSERT OR IGNORE INTO incidents VALUES (?, ?, ?, ?, ?)", (event_id, session_id, event.get("timestamp", datetime.now(timezone.utc).isoformat()), str(event.get("risk_level", "UNKNOWN")), json.dumps(envelope))).rowcount
+                    if inserted:
+                        row = db.execute("SELECT last_alert_at, last_alert_score, previous_signals FROM guardian_alert_state WHERE session_id = ?", (session_id,)).fetchone()
+                        delivery_state = None if row is None else dict(last_alert_at=row[0], last_alert_score=row[1], previous_signals=set(json.loads(row[2])))
+                        deliver_alert = should_deliver_guardian_alert(event, delivery_state, alert_time)
+                        last_alert_at = alert_time if deliver_alert else (row[0] if row else None)
+                        last_alert_score = event["risk_score"] if deliver_alert else (row[1] if row else None)
+                        db.execute("INSERT OR REPLACE INTO guardian_alert_state VALUES (?, ?, ?, ?)", (session_id, last_alert_at, last_alert_score, json.dumps(sorted(signal_ids))))
+                        if deliver_alert:
+                            db.execute("INSERT OR IGNORE INTO guardian_outbox VALUES (?, ?, ?)", (event_id, json.dumps(envelope), time.time() + 86400))
                 if not inserted:
                     continue
-                if event["alert_triggered"] and event["risk_score"] >= 70:
-                    with connect_db() as db:
-                        db.execute("INSERT OR IGNORE INTO guardian_outbox VALUES (?, ?, ?)", (event_id, json.dumps(envelope), time.time() + 86400))
+                if deliver_alert:
                     await broadcast("guardian", envelope)
                 await broadcast("elderly", event)
             elif role == "elderly" and event_type in {"transcript", "audio_chunk"}:
