@@ -1,6 +1,7 @@
 package com.guardianshield.app
 
 import android.os.Bundle
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.Manifest
@@ -36,6 +37,23 @@ class MainActivity : ComponentActivity() {
     private var recording by mutableStateOf(false)
     private var microphoneStatus by mutableStateOf("Microphone off")
     private var scanStatus by mutableStateOf("")
+    private val captionPrefs by lazy { getSharedPreferences("caption_mode", MODE_PRIVATE) }
+    private var samsungCaptionStatus by mutableStateOf("")
+    private var samsungCaptionRunning by mutableStateOf(false)
+    private val captionListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "status" || key == "scan_requested") refreshSamsungCaptionStatus()
+    }
+    private fun samsungCaptionAccessEnabled(): Boolean = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+        ?.contains("$packageName/$packageName.CaptionCallService", ignoreCase = true) == true
+    private fun refreshSamsungCaptionStatus() {
+        samsungCaptionRunning = captionPrefs.getBoolean("scan_requested", false)
+        samsungCaptionStatus = captionPrefs.getString("status", null) ?: if (samsungCaptionAccessEnabled())
+            "Samsung caption access enabled. Start a scan during a call." else "Enable Guardian Shield in Accessibility settings to use Samsung captions."
+    }
+    private val notificationPermissionRequest = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        else samsungCaptionStatus = "Samsung caption scan unavailable without notification permission."
+    }
     private var scanned by mutableStateOf<GuardianQr?>(null)
     private var foreground = false
     private lateinit var cellularCallMonitor: CellularCallMonitor
@@ -135,6 +153,7 @@ class MainActivity : ComponentActivity() {
         })
         setContent { GuardianHome(state, bridge, recording, microphoneStatus, scanned, scanStatus,
             cellularCallState, phoneStatePermission, callScanStarting, callScanRunning, callScanStatus, callCaption, showCallScanConsent,
+            Build.MANUFACTURER.equals("samsung", ignoreCase = true), samsungCaptionStatus, samsungCaptionRunning,
             onScan = {
                 if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) openScanner()
                 else cameraPermission.launch(Manifest.permission.CAMERA)
@@ -145,8 +164,23 @@ class MainActivity : ComponentActivity() {
                 else microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
             },
             onEnableCallDetection = { phoneStatePermissionRequest.launch(Manifest.permission.READ_PHONE_STATE) },
+            onSamsungSetup = {
+                if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                    notificationPermissionRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
+                else startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            },
+            onSamsungScan = {
+                if (samsungCaptionRunning) captionPrefs.edit().putBoolean("scan_requested", false).apply()
+                else if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                    samsungCaptionStatus = "Allow notifications before starting the Samsung caption scan."
+                else if (cellularCallState == CellularCallState.OFFHOOK && samsungCaptionAccessEnabled() && !recording && !callScanRunning && !callScanStarting) {
+                    captionPrefs.edit().putString("status", "Switch to Samsung Phone and tap Call Captions. Waiting for visible caption text.")
+                        .putBoolean("scan_requested", true).apply()
+                } else samsungCaptionStatus = "Samsung captions unavailable. Keep the call active, enable Accessibility, and stop microphone capture."
+            },
             onCallScan = {
                 if (callScanRunning || callScanStarting) stopCallScan("Call scan stopped by you.")
+                else if (samsungCaptionRunning) callScanStatus = "Stop the Samsung caption scan before starting a microphone scan."
                 else if (canStartCallScan(cellularCallState, state.paired, state.connection == "Connected")) showCallScanConsent = true
                 else callScanStatus = "Call scan is available only during a connected cellular call."
             },
@@ -229,12 +263,15 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         foreground = true
+        captionPrefs.registerOnSharedPreferenceChangeListener(captionListener)
+        refreshSamsungCaptionStatus()
         phoneStatePermission = checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
         if (phoneStatePermission) cellularCallMonitor.start() else cellularCallState = CellularCallState.UNAVAILABLE
         bridge.foreground()
     }
     override fun onStop() {
         foreground = false
+        captionPrefs.unregisterOnSharedPreferenceChangeListener(captionListener)
         if (callScanRunning || callScanStarting) stopCallScan("Call scan stopped when Guardian Shield left the foreground.")
         microphone.stop()
         cellularCallMonitor.stop()
@@ -248,7 +285,8 @@ class MainActivity : ComponentActivity() {
 private fun GuardianHome(state: BridgeState, bridge: BridgeClient, recording: Boolean, microphoneStatus: String,
     scanned: GuardianQr?, scanStatus: String, cellularCallState: CellularCallState, phoneStatePermission: Boolean,
     callScanStarting: Boolean, callScanRunning: Boolean, callScanStatus: String, callCaption: TranscriptCaption?, showCallScanConsent: Boolean,
-    onScan: () -> Unit, onRecord: () -> Unit, onEnableCallDetection: () -> Unit, onCallScan: () -> Unit,
+    samsungPhone: Boolean, samsungCaptionStatus: String, samsungCaptionRunning: Boolean,
+    onScan: () -> Unit, onRecord: () -> Unit, onEnableCallDetection: () -> Unit, onSamsungSetup: () -> Unit, onSamsungScan: () -> Unit, onCallScan: () -> Unit,
     onConfirmCallScan: () -> Unit, onCancelCallScan: () -> Unit,
     onPair: (GuardianQr) -> Unit, onUnlock: (GuardianQr) -> Unit, onSaveContact: (String, String) -> Unit,
     onLockSettings: () -> Unit, onDialHelp: () -> Boolean, onPermissionSettings: () -> Unit) {
@@ -301,6 +339,19 @@ private fun GuardianHome(state: BridgeState, bridge: BridgeClient, recording: Bo
                         }
                     }
                     if (callScanStatus.isNotEmpty()) Text(callScanStatus, fontSize = 20.sp)
+                    if (samsungPhone) {
+                        Text("Optional Samsung Call Captions", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                        Text("With your permission, Guardian Shield reads visible call caption text in Samsung Phone and sends it to your paired local processor. Continue only when everyone on the call has consented. Accessibility grants broad screen access; this service reads only Samsung caption views. Turn on Call Captions in Samsung Phone during this call. You can stop the scan here or disable access in Android settings.", fontSize = 18.sp)
+                        Text(samsungCaptionStatus, fontSize = 18.sp)
+                        Button(onClick = onSamsungSetup, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Set up Samsung captions", fontSize = 20.sp) }
+                        if (cellularCallState == CellularCallState.OFFHOOK || samsungCaptionRunning) {
+                            Button(onClick = onSamsungScan,
+                                enabled = samsungCaptionRunning || (!recording && !callScanRunning && !callScanStarting && state.connection == "Connected"),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                                Text(if (samsungCaptionRunning) "Stop Samsung caption scan" else "Start Samsung caption scan", fontSize = 20.sp)
+                            }
+                        }
+                    }
                     if (callScanRunning && callCaption != null) {
                         Card {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -309,7 +360,7 @@ private fun GuardianHome(state: BridgeState, bridge: BridgeClient, recording: Bo
                             }
                         }
                     }
-                    Button(onClick = onRecord, enabled = (recording || state.active) && !callScanRunning, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                    Button(onClick = onRecord, enabled = (recording || state.active) && !callScanRunning && !samsungCaptionRunning, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
                         Text(if (recording) "Stop microphone" else "Record microphone", fontSize = 22.sp)
                     }
                     TextButton(onClick = onPermissionSettings) { Text("Microphone permission settings", fontSize = 18.sp) }

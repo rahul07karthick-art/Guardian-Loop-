@@ -1,0 +1,3 @@
+<resources>
+    <string name="caption_service_description">Optional Samsung call captions protection. Reads only visible caption message views during an active call, sends text to your paired local processor, and shows warnings. Turn it off in Accessibility settings.</string>
+</resources>

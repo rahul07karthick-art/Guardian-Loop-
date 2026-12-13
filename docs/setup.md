@@ -41,7 +41,7 @@ In a second terminal, load `.env`, then:
 backend/.venv/bin/python -m backend.bridge.ai_worker --mock
 ```
 
-This mode emits a clearly labeled synthetic warning after the first microphone chunk. It DOES NOT transcribe or detect scams from recorded speech. For a real pipeline use `--adapter package.module:function`. That function receives an `audio_chunk` dictionary plus `pcm_bytes`, or a `session_ended` event. For an audio chunk it may return one contract-compliant transcript or risk event, a list containing both event types, or `None` (sync or async). Transcripts use `contracts/transcript_event.schema.json`; risk events use `contracts/risk_event.schema.json`. Members 1 and 2 supply the speech/intelligence adapter and session cleanup; the bridge does not contain their models. AI audio is memory-only in the transport worker. Never log or persist PCM in the adapter.
+This mode emits a clearly labeled synthetic warning after the first microphone chunk. It DOES NOT transcribe or detect scams from recorded speech or Samsung captions. For a real pipeline use `--adapter package.module:function`. That function receives an `audio_chunk` dictionary plus `pcm_bytes`, an elderly `transcript` event (including optional Samsung caption source), or a `session_ended` event. It may return one contract-compliant transcript or risk event, a list containing both event types, or `None` (sync or async). Transcripts use `contracts/transcript_event.schema.json`; risk events use `contracts/risk_event.schema.json`. Members 1 and 2 supply the speech/intelligence adapter and session cleanup; the bridge does not contain their models. AI audio is memory-only in the transport worker. Never log or persist PCM or caption text in the adapter.
 
 ## Guardian transport receiver
 

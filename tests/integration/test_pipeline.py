@@ -93,6 +93,17 @@ class PipelineTests(unittest.TestCase):
                     self.assertEqual(len(stored), 1)
                     self.assertEqual(decrypt_alert(json.loads(stored[0][0]))['event_type'], 'risk_update')
 
+    def test_samsung_caption_reaches_ai_and_risk_returns_to_phone(self):
+        with TestClient(server.app) as client:
+            headers = self.start(client)
+            with client.websocket_connect('/ws/ai', headers={'Authorization': 'Bearer ai-test-token'}) as ai, client.websocket_connect('/ws/elderly', headers=headers) as elderly:
+                elderly.receive_json()
+                caption = dict(transcript(sequence=1), source='SAMSUNG_CAPTIONS')
+                elderly.send_json(caption)
+                self.assertEqual(ai.receive_json(), caption)
+                ai.send_json(risk(event_id='caption-risk'))
+                self.assertEqual(elderly.receive_json()['event_id'], 'caption-risk')
+
     def test_risk_event_accepts_optional_alert_priority(self):
         event = risk()
         event['alert_priority'] = 'URGENT'

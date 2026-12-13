@@ -39,6 +39,10 @@ While paired and connected, enable phone-state access so the app can show whethe
 
 Live captions require a Member 1 speech adapter that returns events conforming to `contracts/transcript_event.schema.json`. Scam warnings and caregiver alerts require Member 2's real risk events. Member 3's `--mock` worker only emits a clearly labeled synthetic warning and must not be treated as speech recognition or scam detection. Guardian alerts are delivered through the existing encrypted bridge outbox; repeated alerts are cooled down for 60 seconds per session unless marked urgent, risk rises by at least 20 points, or a new OTP/PIN solicitation signal appears.
 
+### Optional Samsung caption source
+
+On a Samsung phone, **Set up Samsung captions** opens Android Accessibility settings. Enabling Guardian Shield there grants broad screen access; the service restricts its reader to caption views in Samsung Phone. During an active call, tap **Start Samsung caption scan**, switch to Samsung Phone, and turn on Call Captions. Guardian Shield reads visible caption text, labels transcript events `SAMSUNG_CAPTIONS`, and sends them to the paired AI adapter for Member 2's risk scoring. The microphone scan and Samsung scan are separate choices so one utterance is not submitted twice. Stop the scan in Guardian Shield or end the call. The service reports when captions do not appear; Samsung caption view IDs and availability may vary with device software. An S24 feasibility probe observed caption text, but this integrated flow still needs a physical device acceptance check.
+
 ## Microphone capture
 
 Start a connected session, then tap **Record microphone** after reading the consent notice. Grant microphone permission in the Android prompt. Permission denial keeps recording off; the app offers a settings shortcut for a permission that has been blocked permanently. Starting a session alone never starts recording.

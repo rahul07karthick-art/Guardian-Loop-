@@ -40,6 +40,13 @@ async def run(args):
                         if inspect.isawaitable(result):
                             await result
                     continue
+                if event['event_type'] == 'transcript':
+                    if adapter:
+                        result = adapter(event)
+                        if inspect.isawaitable(result):
+                            result = await result
+                        await send_adapter_results(socket, result)
+                    continue
                 if event['event_type'] != 'audio_chunk':
                     continue
                 # The adapter receives PCM bytes in memory; never write or log raw audio here.
@@ -63,7 +70,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--mock', action='store_true', help='Generate synthetic warning once per session; no speech recognition')
-    mode.add_argument('--adapter', help='module:function consuming audio_chunk plus pcm_bytes, returning one transcript/risk event, a list of events, or None')
+    mode.add_argument('--adapter', help='module:function consuming audio_chunk plus pcm_bytes or a transcript event, returning transcript/risk events or None')
     parser.add_argument('--url', default='ws://127.0.0.1:8000')
     asyncio.run(run(parser.parse_args()))
 

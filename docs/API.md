@@ -21,6 +21,8 @@ Raw audio is routed only to authenticated AI sockets. It is not put in incident 
 
 An authenticated AI adapter may also return a `transcript` event conforming to `contracts/transcript_event.schema.json`. The bridge validates session, timestamp, and AI transcript sequence, then routes the event to the elderly phone for live captions. It does not persist transcripts, send them to guardians, or treat them as risk events. Transcript sequence numbers from the AI and elderly role are tracked separately. An adapter may return one transcript/risk event, a list containing both, or `None` for an audio chunk.
 
+An elderly client may send a transcript with optional `source: SAMSUNG_CAPTIONS` from the opt-in Samsung Phone caption reader. The bridge forwards it to the AI socket without persistence; the adapter can return a risk event for the existing warning and encrypted guardian paths. `source: MICROPHONE` is also valid for speech-adapter transcript output. Missing `source` remains valid for older clients. The bridge does not merge or score transcript sources itself.
+
 The risk event may include optional `alert_priority: NORMAL | URGENT`. Missing priority is treated as `NORMAL` for older adapters. For qualifying guardian alerts (`alert_triggered` and score >=70), the bridge applies a persistent 60-second per-session delivery cooldown. It bypasses the cooldown for `URGENT`, a score increase of at least 20 points since the last delivered alert, or a newly appearing OTP/PIN solicitation signal. Suppressed repeats remain encrypted in incident history; elderly warnings remain immediate. This controls guardian WebSocket/outbox delivery, not mobile push notifications.
 
 ## Guardian encryption and delivery
