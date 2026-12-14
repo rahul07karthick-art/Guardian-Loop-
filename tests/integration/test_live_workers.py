@@ -8,7 +8,6 @@ from pathlib import Path
 import secrets
 import socket
 import sqlite3
-import stat
 import subprocess
 import sys
 import tempfile
@@ -18,6 +17,7 @@ import urllib.request
 from websockets.asyncio.client import connect
 from backend.bridge.guardian_cli import issue_qr, send_command
 from backend.bridge.ai_worker import send_adapter_results
+from backend.bridge.private_files import is_private_file
 
 
 class RecordingSocket:
@@ -85,16 +85,19 @@ class LiveWorkerTests(unittest.TestCase):
                 settings_qr = Path(directory) / 'settings.svg'
                 issue_qr(url, env['GUARDIAN_TOKEN'], '/api/v1/guardian/enrollment', 'guardian_pairing', enrollment_qr)
                 issue_qr(url, env['GUARDIAN_TOKEN'], '/api/v1/guardian/settings-unlock', 'guardian_settings_unlock', settings_qr)
-                self.assertEqual(stat.S_IMODE(enrollment_qr.stat().st_mode), 0o600)
-                self.assertEqual(stat.S_IMODE(settings_qr.stat().st_mode), 0o600)
+                self.assertTrue(is_private_file(enrollment_qr))
+                self.assertTrue(is_private_file(settings_qr))
                 result = asyncio.run(send_command(url, env['GUARDIAN_TOKEN'], 'guardian_001', 'REQUEST_STATUS', None, 'command-status'))
                 self.assertEqual(result['outcome'], 'status')
                 self.assertTrue(result['session_active'])
                 self.assertFalse(result['device_connected'])
                 self.assertNotIn('microphone_active', result)
                 def acknowledged():
-                    with sqlite3.connect(database) as db:
+                    db = sqlite3.connect(database)
+                    try:
                         return db.execute('SELECT COUNT(*) FROM incidents').fetchone()[0] == 1 and db.execute('SELECT COUNT(*) FROM guardian_outbox').fetchone()[0] == 0
+                    finally:
+                        db.close()
                 wait_for(acknowledged)
             finally:
                 for process in reversed(processes):

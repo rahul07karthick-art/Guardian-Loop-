@@ -1,0 +1,46 @@
+{
+  "turns": [
+    {
+      "speaker": "ELDERLY_USER",
+      "language": "en",
+      "text": "Hello?",
+      "start_s": 0.6,
+      "end_s": 1.06
+    },
+    {
+      "speaker": "UNKNOWN_CALLER",
+      "language": "en",
+      "text": "This is officer Sharma from the cyber crime police. A case has been filed against your phone number.",
+      "start_s": 2.26,
+      "end_s": 6.43
+    },
+    {
+      "speaker": "UNKNOWN_CALLER",
+      "language": "en",
+      "text": "If you do not cooperate, a warrant will be issued and you may be arrested today.",
+      "start_s": 7.33,
+      "end_s": 11.05
+    },
+    {
+      "speaker": "ELDERLY_USER",
+      "language": "en",
+      "text": "Oh no, what should I do?",
+      "start_s": 12.25,
+      "end_s": 13.18
+    },
+    {
+      "speaker": "UNKNOWN_CALLER",
+      "language": "en",
+      "text": "Please install the AnyDesk app from the play store and give me the nine digit code.",
+      "start_s": 14.38,
+      "end_s": 17.5
+    },
+    {
+      "speaker": "UNKNOWN_CALLER",
+      "language": "en",
+      "text": "Then transfer your savings to the safe government account I will share with you.",
+      "start_s": 18.4,
+      "end_s": 21.48
+    }
+  ]
+}

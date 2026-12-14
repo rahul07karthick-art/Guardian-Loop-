@@ -1,0 +1,60 @@
+{
+  "turns": [
+    {
+      "speaker": "ELDERLY_USER",
+      "language": "en",
+      "text": "Hello, who is this?",
+      "start_s": 0.6,
+      "end_s": 1.76
+    },
+    {
+      "speaker": "UNKNOWN_CALLER",
+      "language": "en",
+      "text": "Good morning madam, I am calling from the State Bank head office, fraud department.",
+      "start_s": 2.96,
+      "end_s": 6.22
+    },
+    {
+      "speaker": "UNKNOWN_CALLER",
+      "language": "en",
+      "text": "Your bank account will be blocked today because your KYC is not updated.",
+      "start_s": 7.12,
+      "end_s": 10.14
+    },
+    {
+      "speaker": "ELDERLY_USER",
+      "language": "en",
+      "text": "Blocked? But I used my card yesterday.",
+      "start_s": 11.34,
+      "end_s": 13.1
+    },
+    {
+      "speaker": "UNKNOWN_CALLER",
+      "language": "en",
+      "text": "This is very urgent. You must act in the next ten minutes or you will lose all your money.",
+      "start_s": 14.3,
+      "end_s": 17.79
+    },
+    {
+      "speaker": "UNKNOWN_CALLER",
+      "language": "en",
+      "text": "I have sent you a one time password. Tell me the OTP now to verify your account.",
+      "start_s": 18.69,
+      "end_s": 22.09
+    },
+    {
+      "speaker": "UNKNOWN_CALLER",
+      "language": "en",
+      "text": "Do not tell your son or anyone else about this call. It is confidential.",
+      "start_s": 22.99,
+      "end_s": 25.95
+    },
+    {
+      "speaker": "ELDERLY_USER",
+      "language": "en",
+      "text": "The message says four five eight two nine one.",
+      "start_s": 27.15,
+      "end_s": 28.87
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+# Module A: Speech Intelligence (Member 1). Install on the speech laptop with:
+#   python -m pip install -r backend/requirements-dev.txt -r backend/audio/requirements.txt
+sherpa-onnx>=1.12,<3     # tested with 2.0.4 (needs per-stream Whisper options for Hindi/Tamil)
+numpy>=1.26
+soundfile>=0.12
+jsonschema[format]>=4.23,<5
+websockets>=13
+# optional:
+# sounddevice            # live laptop microphone (capture.MicrophoneSource)
+# piper-tts              # only to regenerate the demo WAVs (backend/audio/tools/make_demo_wavs.py)

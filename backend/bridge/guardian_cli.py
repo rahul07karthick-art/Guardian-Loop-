@@ -4,7 +4,6 @@ import argparse
 import asyncio
 import json
 import os
-import stat
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -14,6 +13,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from websockets.asyncio.client import connect
 
+from .private_files import is_private_file
 from .pairing_qr import payload, save_qr
 
 ACTIONS = ("ACKNOWLEDGE_ALERT", "PLAY_WARNING", "CONTACT_ELDERLY", "SEND_SAFETY_GUIDANCE", "REQUEST_STATUS")
@@ -22,7 +22,7 @@ RESULT_FIELDS = ("event_type", "command_id", "session_id", "action", "outcome", 
 
 def load_guardian_env(path: str | Path) -> dict[str, str]:
     path = Path(path)
-    if stat.S_IMODE(path.stat().st_mode) & 0o077:
+    if not is_private_file(path):
         raise PermissionError("guardian.env must be readable only by its owner")
     values = {}
     for line in path.read_text().splitlines():

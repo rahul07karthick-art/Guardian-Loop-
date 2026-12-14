@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from backend.bridge.guardian_cli import load_guardian_env, make_command, bridge_origin, safe_result, choose_session_id
+from backend.bridge.private_files import secure_private_file
 
 
 class GuardianCliTests(unittest.TestCase):
@@ -21,9 +22,14 @@ class GuardianCliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'guardian.env'
             path.write_text('GUARDIAN_TOKEN=private-token\nGUARDIAN_ID=guardian_001\n')
-            path.chmod(0o600)
+            secure_private_file(path)
             self.assertEqual(load_guardian_env(path)['GUARDIAN_TOKEN'], 'private-token')
-            path.chmod(0o644)
+            if os.name == 'nt':
+                import subprocess
+                subprocess.run(['icacls', str(path), '/grant', '*S-1-5-32-545:(R)'], check=True,
+                               capture_output=True, text=True)
+            else:
+                path.chmod(0o644)
             with self.assertRaises(PermissionError):
                 load_guardian_env(path)
 

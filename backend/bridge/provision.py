@@ -3,11 +3,23 @@ import base64
 import os
 import secrets
 
+from .private_files import secure_private_file
+
 
 def write_private(path, values):
-    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w') as output:
-        for name, value in values.items():
-            output.write(f'{name}={value}\n')
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        secure_private_file(path)
+        with os.fdopen(descriptor, 'w') as output:
+            for name, value in values.items():
+                output.write(f'{name}={value}\n')
+    except Exception:
+        try:
+            os.close(descriptor)
+        except OSError:
+            pass
+        os.unlink(path)
+        raise
 
 
 def main():

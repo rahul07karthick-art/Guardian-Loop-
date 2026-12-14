@@ -8,6 +8,8 @@ from urllib.parse import urlsplit
 import qrcode
 from qrcode.image.svg import SvgPathFillImage
 
+from .private_files import secure_private_file
+
 
 def payload(url: str, code: str, kind: str = 'guardian_pairing') -> str:
     parsed = urlsplit(url)
@@ -26,9 +28,13 @@ def save_qr(data: str, output: str | Path) -> None:
     path = Path(output)
     descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
+        secure_private_file(path)
         with os.fdopen(descriptor, 'wb') as handle:
+            descriptor = -1
             qrcode.make(data, image_factory=SvgPathFillImage).save(handle)
     except Exception:
+        if descriptor >= 0:
+            os.close(descriptor)
         path.unlink(missing_ok=True)
         raise
 
