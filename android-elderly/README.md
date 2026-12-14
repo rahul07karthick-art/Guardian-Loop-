@@ -13,7 +13,7 @@ WebSocket pings detect broken connections; retries use delays of 1, 2, 4, 8, 16,
 
 ## Limits and recovery
 
-This iteration supports one elderly device and one pre-provisioned guardian. The home screen has a dial pad and a prominent call action. Calling opens the system phone app for confirmation; return to Guardian Shield during the call to start a consent-based scan. Pairing supports manual code entry or QR scanning with camera permission. This app records consent-based room audio while visible; it does not perform local inference or maintain a background monitoring service. It cannot provide offline protection when the backend is unreachable. Get help remains available offline; with an optional trusted contact it opens the dialer only after the user's tap.
+This iteration supports one elderly device and one pre-provisioned guardian. The home screen uses a dark, Samsung-inspired keypad with a prominent green call action, plus Help and Protection controls. Calling opens the system phone app for confirmation; return to Guardian Shield during the call to start a consent-based scan. Pairing supports manual code entry or QR scanning with camera permission. This app records consent-based room audio while visible; it does not perform local inference or maintain a background monitoring service. It cannot provide offline protection when the backend is unreachable. Get help remains available offline; with an optional trusted contact it opens the dialer only after the user's tap.
 
 Backend session and sequence state, encrypted incidents, paired credentials, and the guardian outbox now survive restart. Elderly recovery restores the latest active-session warning; guardian recovery resends unacknowledged alerts with expiry and event-ID deduplication.
 

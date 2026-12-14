@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.shape.CircleShape
 
 private data class GuardianQr(val type: String, val backendUrl: String, val code: String)
 
@@ -310,22 +311,23 @@ private fun GuardianHome(state: BridgeState, bridge: BridgeClient, recording: Bo
     LaunchedEffect(scanned) { scanned?.takeIf { it.type == "guardian_pairing" }?.let { url = it.backendUrl; code = it.code } }
     LaunchedEffect(state.settingsUnlocked) { if (state.settingsUnlocked) { contactName = state.trustedName; contactPhone = state.trustedPhone } }
     LaunchedEffect(settingsPanel) { if (!settingsPanel) onLockSettings() }
-    MaterialTheme {
+    MaterialTheme(colorScheme = darkColorScheme(background = Color(0xFF151517), surface = Color(0xFF151517), onSurface = Color.White, primary = Color(0xFF18B26B), onPrimary = Color.White)) {
         Scaffold(bottomBar = {
             Surface {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
-                    Button(onClick = { dialMessage = if (onDialNumber(dialedNumber)) "Review the number and tap Call in your phone app." else "No phone app is available on this device." }, enabled = dialedNumber.count { it.isDigit() } >= 3, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) { Text("☎  Continue to call", fontSize = 23.sp) }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    TextButton(onClick = { help = true }) { Text("Help", fontSize = 18.sp) }
+                    Button(onClick = { dialMessage = if (onDialNumber(dialedNumber)) "Review the number and tap Call in your phone app." else "No phone app is available on this device." }, enabled = dialedNumber.count { it.isDigit() } >= 3, shape = CircleShape, colors = ButtonDefaults.buttonColors(disabledContainerColor = Color(0xFF075F3D), disabledContentColor = Color.LightGray), contentPadding = PaddingValues(0.dp), modifier = Modifier.size(76.dp)) { Text("Call", fontSize = 20.sp) }
+                    TextButton(onClick = { protectionDetails = !protectionDetails }) { Text(if (protectionDetails) "Keypad" else "Protection", fontSize = 18.sp) }
                 }
             }
         }) { contentPadding ->
-            Column(Modifier.fillMaxSize().padding(contentPadding).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                Text("Guardian Shield", fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                Text("Phone  •  Scam protection", fontSize = 20.sp)
+            Column(Modifier.fillMaxSize().padding(contentPadding).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Guardian Shield", fontSize = 23.sp, fontWeight = FontWeight.Bold)
                 Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1F3C)), modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(if (state.paired && state.connection == "Connected") "● Scam processor connected" else "○ Scam processor unavailable", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                        Text(if (state.active) "Session active · $microphoneStatus" else "No active scan · $microphoneStatus", color = Color.White, fontSize = 17.sp)
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(if (state.paired && state.connection == "Connected") "● Scam processor connected" else "○ Scam processor unavailable", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Text(if (state.active) "Session active · $microphoneStatus" else "No active scan · $microphoneStatus", color = Color.White, fontSize = 14.sp)
                     }
                 }
                 if (state.paired && !phoneStatePermission) Button(onClick = onEnableCallDetection, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Enable call detection", fontSize = 20.sp) }
@@ -337,36 +339,33 @@ private fun GuardianHome(state: BridgeState, bridge: BridgeClient, recording: Bo
                     }
                 }
                 if (state.notice.isNotEmpty()) Text(state.notice, fontSize = 19.sp)
-                Text("Dial a number", fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                Text(dialedNumber.ifEmpty { "Enter a phone number" }, fontSize = 30.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
-                listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("+", "0", "⌫")).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        row.forEach { digit ->
-                            OutlinedButton(onClick = {
-                                dialedNumber = when (digit) {
-                                    "⌫" -> dialedNumber.dropLast(1)
-                                    "+" -> if (dialedNumber.isEmpty()) "+" else dialedNumber
-                                    else -> if (dialedNumber.length < 20) dialedNumber + digit else dialedNumber
+                if (!protectionDetails) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    TextButton(onClick = { if (dialedNumber.isEmpty()) dialedNumber = "+" }) { Text("+", fontSize = 24.sp) }
+                    Text(dialedNumber, fontSize = 40.sp, modifier = Modifier.weight(1f), textAlign = TextAlign.Center, maxLines = 1)
+                    TextButton(onClick = { dialedNumber = dialedNumber.dropLast(1) }) { Text("⌫", fontSize = 24.sp) }
+                }
+                listOf(listOf("1" to "", "2" to "ABC", "3" to "DEF"), listOf("4" to "GHI", "5" to "JKL", "6" to "MNO"), listOf("7" to "PQRS", "8" to "TUV", "9" to "WXYZ"), listOf("*" to "", "0" to "+", "#" to "")).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { (digit, letters) ->
+                            TextButton(onClick = { if (dialedNumber.length < 20) dialedNumber += digit; dialMessage = "" }, modifier = Modifier.weight(1f).heightIn(min = 63.dp), contentPadding = PaddingValues(0.dp)) {
+                                Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                                    Text(digit, fontSize = 34.sp, color = Color.White, lineHeight = 38.sp)
+                                    Text(letters, fontSize = 12.sp, color = Color.LightGray, lineHeight = 13.sp)
                                 }
-                                dialMessage = ""
-                            }, modifier = Modifier.weight(1f).heightIn(min = 64.dp)) { Text(digit, fontSize = 26.sp) }
+                            }
                         }
                     }
                 }
-                Text(if (dialMessage.isNotEmpty()) dialMessage else "Your phone app asks you to confirm the call. Return here during the call to start a scam scan.", fontSize = 17.sp)
-                Button(onClick = { help = !help }, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) { Text(if (help) "Close help" else "☎  Get help", fontSize = 24.sp) }
+                if (dialMessage.isNotEmpty()) Text(dialMessage, fontSize = 16.sp)
+                }
                 if (help) {
-                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1F3C)), modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                            Text("Need someone you trust?", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                            Text("Pause the conversation. Do not share passwords or codes.", color = Color.White, fontSize = 21.sp)
-                            if (state.hasTrustedContact) Button(onClick = { helpMessage = if (onDialHelp()) "Review the number in your phone app and tap Call if you choose." else "No phone app is available. Use a number you already know." }, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) { Text("☎  Open trusted contact", fontSize = 21.sp, textAlign = TextAlign.Center) }
-                            else Text("Ask someone you trust for help using a number you already know.", color = Color.White, fontSize = 20.sp)
-                            Text(if (helpMessage.isNotEmpty()) helpMessage else "Guardian Shield will never call anyone automatically.", color = Color.White, fontSize = 17.sp)
-                        }
-                    }
+                    AlertDialog(onDismissRequest = { help = false }, title = { Text("Need someone you trust?") },
+                        text = { Text("Pause the conversation. Do not share passwords or codes. ${if (helpMessage.isNotEmpty()) helpMessage else if (state.hasTrustedContact) "Open your trusted contact in the phone app if you choose." else "Ask someone you trust using a number you already know."}") },
+                        confirmButton = { if (state.hasTrustedContact) TextButton(onClick = { helpMessage = if (onDialHelp()) "Review the number in your phone app and tap Call if you choose." else "No phone app is available. Use a number you already know." }) { Text("Open trusted contact") } },
+                        dismissButton = { TextButton(onClick = { help = false }) { Text("Close") } })
                 }
-                Button(onClick = { protectionDetails = !protectionDetails }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(if (protectionDetails) "Hide protection controls" else "Scam protection controls", fontSize = 20.sp) }
+                if (protectionDetails) Text("Scam protection controls", fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 if (protectionDetails && !state.paired) {
                     Text("Ask your guardian to enter the bridge address and one-time pairing code.", fontSize = 20.sp)
                     Button(onClick = onScan, enabled = !state.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Scan pairing QR", fontSize = 22.sp) }

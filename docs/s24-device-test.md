@@ -51,3 +51,8 @@ Actual Wi-Fi-only loss and recovery, extended battery/resource behavior, and phy
 - The first layout hid the call action below the screen. Moved it to a persistent bottom bar, rebuilt, reinstalled, and visually confirmed that it stays visible on the S24.
 - Entered `123` on the app keypad. The call action enabled and opened Samsung Phone with `123` prefilled. No call was placed. Returned to Guardian Shield and confirmed the connection and session were restored with the microphone off.
 - Brought call detection and the active-call scan action next to the connection status, rebuilt, and installed the final APK. A live cellular call, microphone scan, and scam alert were not exercised in this pass.
+
+## Samsung-inspired dialer layout — 14 December 2026
+
+- The user could not perform a live test call and asked for a Samsung Phone style dialer screen instead. Restyled the keypad with a dark background, large centered digits, letter labels, and a green Call action while retaining Guardian Shield's status and controls.
+- Installed the APK on the S24 and visually checked the keypad, Protection controls view, and Help dialog. Entering `123` updated the displayed number and enabled the Call action. No live call or microphone capture was started.
