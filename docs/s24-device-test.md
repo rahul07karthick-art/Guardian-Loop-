@@ -22,7 +22,7 @@ Private `.env` and `guardian.env` files were generated locally with owner-only p
 
 ## Still to test
 
-Actual Wi-Fi-only loss and recovery, extended battery/resource behavior, and physical re-enrollment with a guardian recovery QR remain unverified. Actual speech models, scam classification, and the guardian web dashboard remain team dependencies. Passing these checks is not a guarantee of zero device risk or production readiness.
+Actual Wi-Fi-only loss and recovery, extended battery/resource behavior, and physical re-enrollment with a guardian recovery QR remain unverified. Member 1 and Member 2's modules have since been integrated on the host and verified with tests and prerecorded calls; an on-phone audio-to-risk acceptance run remains unverified. The guardian web dashboard is also still a separate deliverable. Passing these checks is not a guarantee of zero device risk or production readiness.
 
 ## Follow-up S24 check — 12 December 2026
 

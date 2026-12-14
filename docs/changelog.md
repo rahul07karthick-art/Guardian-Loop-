@@ -6,6 +6,9 @@
 - Connected finalized speech transcripts to Member 2 through `backend.intelligence.adapter:handle`; session end clears both speech and intelligence state. Partial transcript sequences are discarded when the next final arrives.
 - Added ASR variants for spaced/misheard OTP, `any desk`, and caller impersonation/threat phrases exercised by Member 1's sample transcript fixtures.
 - Updated setup steps for the local speech-to-intelligence path. No external LLM/API is used.
+- Merged the `MEMBER-2` branch into local `main`; downloaded speech dependencies and Git-ignored offline model files for local verification.
+- Verified 16 intelligence tests, 10 security tests, 28 bridge/integration tests, 36 audio tests, and 6 real-model tests. A prerecorded English call produced a contract-valid urgent OTP risk event through the intelligence adapter.
+- Updated the top-level README and S24 test record to distinguish host verification from an on-phone acceptance run.
 
 ## 2026-12-12
 

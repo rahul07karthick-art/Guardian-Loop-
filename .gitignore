@@ -12,6 +12,8 @@ local.properties
 build/
 dist/
 node_modules/
+models/*
+!models/README.md
 *.jks
 *.keystore
 

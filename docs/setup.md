@@ -6,7 +6,7 @@ Use Python 3.12, JDK 17, Android SDK 35. All commands below start at the reposit
 
 ```bash
 python3 -m venv backend/.venv
-backend/.venv/bin/python -m pip install -r backend/requirements-dev.txt -r backend/audio/requirements.txt
+backend/.venv/bin/python -m pip install -r backend/requirements-dev.txt -r backend/audio/requirements.txt -r backend/intelligence/requirements.txt
 backend/.venv/bin/python -m backend.bridge.provision
 set -a
 . ./.env
@@ -48,7 +48,7 @@ backend/.venv/bin/python -m backend.audio.download_models --with-small --with-tu
 GS_INTELLIGENCE_ADAPTER=backend.intelligence.adapter:handle backend/.venv/bin/python -m backend.bridge.ai_worker --adapter backend.audio.adapter:handle
 ```
 
-The speech adapter processes microphone audio locally, forwards transcript events to the elderly phone, and sends finalized turns to Member 2's local rules and trained NLP model. Neither speech nor scam analysis uses an external LLM API. Audio and transcripts remain memory-only; guardian events contain redacted evidence and travel through the existing encrypted bridge. For model-free scripted checks see `backend/audio/README.md` and `tests/audio`.
+The model download is several gigabytes and is stored under the Git-ignored `models/` directory. It is only needed on the computer running the speech adapter. The speech adapter processes microphone audio locally, forwards transcript events to the elderly phone, and sends finalized turns to Member 2's local rules and trained NLP model. Neither speech nor scam analysis uses an external LLM API. Audio and transcripts remain memory-only; guardian events contain redacted evidence and travel through the existing encrypted bridge. For model-free scripted checks see `backend/audio/README.md` and `tests/audio`.
 
 ## Guardian transport receiver
 
