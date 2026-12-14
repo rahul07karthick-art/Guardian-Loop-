@@ -44,3 +44,10 @@ Actual Wi-Fi-only loss and recovery, extended battery/resource behavior, and phy
 
 - Issued an owner-only, five-minute guardian settings QR and scanned it on the S24. The app displayed the one-time unlock confirmation; after tapping it, the app showed `Settings unlocked temporarily` and `Settings unlocked for five minutes.` No trusted contact was entered or saved.
 - Tapped `Lock settings` and confirmed the locked message returned. The first confirmation button appeared below the visible area after scanning, so it was moved ahead of the scan button for the next build. The reordered layout was compiled, but a second physical scan was not performed.
+
+## Dialer UI verification — 14 December 2026
+
+- Installed the dialer layout over the paired app without clearing data. The phone displayed `Scam processor connected`, an active session, and `Microphone off`; the authenticated guardian sessions API also reported one active session.
+- The first layout hid the call action below the screen. Moved it to a persistent bottom bar, rebuilt, reinstalled, and visually confirmed that it stays visible on the S24.
+- Entered `123` on the app keypad. The call action enabled and opened Samsung Phone with `123` prefilled. No call was placed. Returned to Guardian Shield and confirmed the connection and session were restored with the microphone off.
+- Brought call detection and the active-call scan action next to the connection status, rebuilt, and installed the final APK. A live cellular call, microphone scan, and scam alert were not exercised in this pass.

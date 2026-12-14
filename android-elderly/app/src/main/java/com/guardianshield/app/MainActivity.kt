@@ -311,8 +311,14 @@ private fun GuardianHome(state: BridgeState, bridge: BridgeClient, recording: Bo
     LaunchedEffect(state.settingsUnlocked) { if (state.settingsUnlocked) { contactName = state.trustedName; contactPhone = state.trustedPhone } }
     LaunchedEffect(settingsPanel) { if (!settingsPanel) onLockSettings() }
     MaterialTheme {
-        Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
+        Scaffold(bottomBar = {
+            Surface {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
+                    Button(onClick = { dialMessage = if (onDialNumber(dialedNumber)) "Review the number and tap Call in your phone app." else "No phone app is available on this device." }, enabled = dialedNumber.count { it.isDigit() } >= 3, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) { Text("☎  Continue to call", fontSize = 23.sp) }
+                }
+            }
+        }) { contentPadding ->
+            Column(Modifier.fillMaxSize().padding(contentPadding).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 Text("Guardian Shield", fontSize = 30.sp, fontWeight = FontWeight.Bold)
                 Text("Phone  •  Scam protection", fontSize = 20.sp)
@@ -320,6 +326,14 @@ private fun GuardianHome(state: BridgeState, bridge: BridgeClient, recording: Bo
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(if (state.paired && state.connection == "Connected") "● Scam processor connected" else "○ Scam processor unavailable", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                         Text(if (state.active) "Session active · $microphoneStatus" else "No active scan · $microphoneStatus", color = Color.White, fontSize = 17.sp)
+                    }
+                }
+                if (state.paired && !phoneStatePermission) Button(onClick = onEnableCallDetection, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Enable call detection", fontSize = 20.sp) }
+                if (state.paired && (cellularCallState == CellularCallState.OFFHOOK || callScanRunning || callScanStarting)) {
+                    Button(onClick = onCallScan,
+                        enabled = callScanRunning || (!callScanStarting && !recording && canStartCallScan(cellularCallState, state.paired, state.connection == "Connected") && !state.busy),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
+                        Text(when { callScanRunning -> "Stop call scan"; callScanStarting -> "Starting call scan…"; else -> "Scan active call" }, fontSize = 22.sp)
                     }
                 }
                 if (state.notice.isNotEmpty()) Text(state.notice, fontSize = 19.sp)
@@ -339,7 +353,6 @@ private fun GuardianHome(state: BridgeState, bridge: BridgeClient, recording: Bo
                         }
                     }
                 }
-                Button(onClick = { dialMessage = if (onDialNumber(dialedNumber)) "Review the number and tap Call in your phone app." else "No phone app is available on this device." }, enabled = dialedNumber.count { it.isDigit() } >= 3, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) { Text("☎  Continue to call", fontSize = 23.sp) }
                 Text(if (dialMessage.isNotEmpty()) dialMessage else "Your phone app asks you to confirm the call. Return here during the call to start a scam scan.", fontSize = 17.sp)
                 Button(onClick = { help = !help }, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) { Text(if (help) "Close help" else "☎  Get help", fontSize = 24.sp) }
                 if (help) {
@@ -377,13 +390,6 @@ private fun GuardianHome(state: BridgeState, bridge: BridgeClient, recording: Bo
                             CellularCallState.OFFHOOK -> "active"
                             CellularCallState.UNAVAILABLE -> "detection unavailable on this device"
                         }}", fontSize = 20.sp)
-                        if (cellularCallState == CellularCallState.OFFHOOK || callScanRunning || callScanStarting) {
-                            Button(onClick = onCallScan,
-                                enabled = callScanRunning || (!callScanStarting && !recording && canStartCallScan(cellularCallState, state.paired, state.connection == "Connected") && !state.busy),
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-                                Text(when { callScanRunning -> "Stop call scan"; callScanStarting -> "Starting call scan…"; else -> "Start call scan" }, fontSize = 22.sp)
-                            }
-                        }
                     }
                     if (callScanStatus.isNotEmpty()) Text(callScanStatus, fontSize = 20.sp)
                     if (samsungPhone) {
