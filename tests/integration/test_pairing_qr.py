@@ -1,10 +1,10 @@
 import json
 import os
-import stat
 import tempfile
 import unittest
 from pathlib import Path
 from backend.bridge.pairing_qr import payload, save_qr
+from backend.bridge.private_files import is_private_file
 
 
 class PairingQrTests(unittest.TestCase):
@@ -32,6 +32,6 @@ class PairingQrTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'grant.svg'
             save_qr(payload('https://bridge.local', 'one-time-test-code'), path)
-            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+            self.assertTrue(is_private_file(path))
             with self.assertRaises(FileExistsError):
                 save_qr(payload('https://bridge.local', 'one-time-test-code'), path)

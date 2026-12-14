@@ -15,7 +15,7 @@ set +a
 
 If this Linux installation lacks `ensurepip`, install the OS's Python venv package first. The current workspace already has a working `backend/.venv`.
 
-Provisioning exclusively creates `.env` and `guardian.env` with owner-only permissions; it refuses to overwrite existing credentials. Keep both out of Git. Privately copy only `guardian.env` to the authorized guardian machine before the demonstration. Never serve it over HTTP or put it in a web bundle. It contains the guardian bearer token and AES key. This is explicit pre-provisioning, not a custom key exchange protocol. Preserve the key while encrypted incidents exist; key loss makes them unrecoverable.
+Provisioning exclusively creates `.env` and `guardian.env` with owner-only permissions (POSIX mode `0600` or a Windows ACL for the current account); it refuses to overwrite existing credentials. Keep both out of Git. Privately copy only `guardian.env` to the authorized guardian machine before the demonstration. Never serve it over HTTP or put it in a web bundle. It contains the guardian bearer token and AES key. This is explicit pre-provisioning, not a custom key exchange protocol. Preserve the key while encrypted incidents exist; key loss makes them unrecoverable.
 
 ## Start the bridge
 
