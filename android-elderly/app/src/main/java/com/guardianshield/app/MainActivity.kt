@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
     }
     private var scanned by mutableStateOf<GuardianQr?>(null)
     private var foreground = false
+    private var contactsPermissionEpoch by mutableIntStateOf(0)
     private lateinit var cellularCallMonitor: CellularCallMonitor
     private var cellularCallState by mutableStateOf(CellularCallState.UNAVAILABLE)
     private var phoneStatePermission by mutableStateOf(false)
@@ -158,7 +159,7 @@ class MainActivity : ComponentActivity() {
             }
         })
         setContent { GuardianHome(state, bridge, recording, microphoneStatus, scanned, scanStatus,
-            cellularCallState, phoneStatePermission, callScanStarting, callScanRunning, callScanStatus, callCaption, showCallScanConsent,
+            cellularCallState, phoneStatePermission, contactsPermissionEpoch, callScanStarting, callScanRunning, callScanStatus, callCaption, showCallScanConsent,
             Build.MANUFACTURER.equals("samsung", ignoreCase = true), samsungCaptionStatus, samsungCaptionRunning,
             onScan = {
                 if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) openScanner()
@@ -273,6 +274,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        contactsPermissionEpoch++
         foreground = true
         captionPrefs.registerOnSharedPreferenceChangeListener(captionListener)
         refreshSamsungCaptionStatus()
@@ -294,7 +296,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun GuardianHome(state: BridgeState, bridge: BridgeClient, recording: Boolean, microphoneStatus: String,
-    scanned: GuardianQr?, scanStatus: String, cellularCallState: CellularCallState, phoneStatePermission: Boolean,
+    scanned: GuardianQr?, scanStatus: String, cellularCallState: CellularCallState, phoneStatePermission: Boolean, contactsPermissionEpoch: Int,
     callScanStarting: Boolean, callScanRunning: Boolean, callScanStatus: String, callCaption: TranscriptCaption?, showCallScanConsent: Boolean,
     samsungPhone: Boolean, samsungCaptionStatus: String, samsungCaptionRunning: Boolean,
     onScan: () -> Unit, onRecord: () -> Unit, onEnableCallDetection: () -> Unit, onSamsungSetup: () -> Unit, onSamsungScan: () -> Unit, onCallScan: () -> Unit,
@@ -308,9 +310,10 @@ private fun GuardianHome(state: BridgeState, bridge: BridgeClient, recording: Bo
     var contactName by remember { mutableStateOf("") }
     var contactPhone by remember { mutableStateOf("") }
     var helpMessage by remember { mutableStateOf("") }
-    var dialedNumber by rememberSaveable { mutableStateOf("") }
+    var dialedNumber by remember { mutableStateOf("") }
     var dialMessage by remember { mutableStateOf("") }
     var protectionDetails by rememberSaveable { mutableStateOf(false) }
+    var contactsOpen by rememberSaveable { mutableStateOf(false) }
     val activity = LocalContext.current as ComponentActivity
     val themePrefs = remember { activity.getSharedPreferences("ui_theme", android.content.Context.MODE_PRIVATE) }
     var lightTheme by remember { mutableStateOf(themePrefs.getBoolean("light", false)) }
@@ -325,13 +328,22 @@ private fun GuardianHome(state: BridgeState, bridge: BridgeClient, recording: Bo
     MaterialTheme(colorScheme = if (lightTheme) lightColorScheme(background = Color(0xFFF7F8FA), surface = Color(0xFFF7F8FA), onSurface = Color(0xFF17191B), primary = Color(0xFF087B4E), onPrimary = Color.White) else darkColorScheme(background = Color(0xFF151517), surface = Color(0xFF151517), onSurface = Color.White, primary = Color(0xFF18B26B), onPrimary = Color.White)) {
         Scaffold(bottomBar = {
             Surface {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    TextButton(onClick = { help = true }) { Text("Help", fontSize = 18.sp) }
-                    Button(onClick = { dialMessage = if (onDialNumber(dialedNumber)) "Review the number and tap Call in your phone app." else "No phone app is available on this device." }, enabled = dialedNumber.count { it.isDigit() } >= 3, shape = CircleShape, colors = ButtonDefaults.buttonColors(disabledContainerColor = Color(0xFF075F3D), disabledContentColor = Color.LightGray), contentPadding = PaddingValues(0.dp), modifier = Modifier.size(76.dp)) { Text("Call", fontSize = 20.sp) }
-                    TextButton(onClick = { protectionDetails = !protectionDetails }) { Text(if (protectionDetails) "Keypad" else "Protection", fontSize = 18.sp) }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    TextButton(onClick = { contactsOpen = false; help = true }) { Text("Help", fontSize = 15.sp) }
+                    Button(onClick = { dialMessage = if (onDialNumber(dialedNumber)) "Review the number and tap Call in your phone app." else "No phone app is available on this device." }, enabled = !contactsOpen && dialedNumber.count { it.isDigit() } >= 3, shape = CircleShape, colors = ButtonDefaults.buttonColors(disabledContainerColor = Color(0xFF075F3D), disabledContentColor = Color.LightGray), contentPadding = PaddingValues(0.dp), modifier = Modifier.size(76.dp)) { Text("Call", fontSize = 20.sp) }
+                    TextButton(onClick = { contactsOpen = !contactsOpen; protectionDetails = false }) { Text(if (contactsOpen) "Keypad" else "Contacts", fontSize = 15.sp) }
+                    TextButton(onClick = { contactsOpen = false; protectionDetails = !protectionDetails }) { Text(if (protectionDetails) "Keypad" else "Protection", fontSize = 15.sp) }
                 }
             }
         }) { contentPadding ->
+            if (contactsOpen) {
+                ContactsSection(Modifier.fillMaxSize().padding(contentPadding).safeDrawingPadding().padding(24.dp), contactsPermissionEpoch) { number ->
+                    dialedNumber = number
+                    dialMessage = ""
+                    contactsOpen = false
+                    true
+                }
+            } else {
             Column(Modifier.fillMaxSize().padding(contentPadding).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -463,6 +475,7 @@ private fun GuardianHome(state: BridgeState, bridge: BridgeClient, recording: Bo
                         dismissButton = { TextButton(onClick = onCancelCallScan) { Text("Cancel") } }
                     )
                 }
+            }
             }
         }
     }

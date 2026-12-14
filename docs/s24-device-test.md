@@ -61,3 +61,9 @@ Actual Wi-Fi-only loss and recovery, extended battery/resource behavior, and phy
 
 - Installed the Light/Dark theme update on the S24. Switched to Light and visually checked keypad contrast, protection status, footer controls, and dark status-bar icons.
 - Force-stopped and relaunched the app. Light remained selected, pairing and the active session remained visible, and the microphone stayed off.
+
+## Contacts tab — 14 December 2026
+
+- Installed the Contacts build and confirmed `READ_CONTACTS` was denied before the user opened the tab. The tab displayed a permission explanation and left the keypad available.
+- The user granted Android's contact permission. The in-app list loaded 861 phone-number rows on this device. A nonsense search returned zero rows; selecting one entry returned to the keypad with a number and enabled Call. No contact names or numbers were written to this report, and no call was placed.
+- Added a separate system phone-number picker path that does not need the broad contact permission. The final build opened the phone's external picker. Selecting a number from that picker and revoking permission while the app is away remain to be checked on the S24.
