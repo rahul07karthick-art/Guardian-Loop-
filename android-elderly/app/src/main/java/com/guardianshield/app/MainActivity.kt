@@ -206,6 +206,11 @@ class MainActivity : ComponentActivity() {
                     startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", dialNumber, null))); true
                 } catch (_: ActivityNotFoundException) { false }
             },
+            onDialNumber = { number ->
+                try {
+                    startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null))); true
+                } catch (_: ActivityNotFoundException) { false }
+            },
             onPermissionSettings = { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
         ) }
     }
@@ -291,7 +296,7 @@ private fun GuardianHome(state: BridgeState, bridge: BridgeClient, recording: Bo
     onScan: () -> Unit, onRecord: () -> Unit, onEnableCallDetection: () -> Unit, onSamsungSetup: () -> Unit, onSamsungScan: () -> Unit, onCallScan: () -> Unit,
     onConfirmCallScan: () -> Unit, onCancelCallScan: () -> Unit,
     onPair: (GuardianQr) -> Unit, onUnlock: (GuardianQr) -> Unit, onSaveContact: (String, String) -> Unit,
-    onLockSettings: () -> Unit, onDialHelp: () -> Boolean, onPermissionSettings: () -> Unit) {
+    onLockSettings: () -> Unit, onDialHelp: () -> Boolean, onDialNumber: (String) -> Boolean, onPermissionSettings: () -> Unit) {
     var url by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var help by remember { mutableStateOf(false) }
@@ -299,6 +304,9 @@ private fun GuardianHome(state: BridgeState, bridge: BridgeClient, recording: Bo
     var contactName by remember { mutableStateOf("") }
     var contactPhone by remember { mutableStateOf("") }
     var helpMessage by remember { mutableStateOf("") }
+    var dialedNumber by rememberSaveable { mutableStateOf("") }
+    var dialMessage by remember { mutableStateOf("") }
+    var protectionDetails by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(scanned) { scanned?.takeIf { it.type == "guardian_pairing" }?.let { url = it.backendUrl; code = it.code } }
     LaunchedEffect(state.settingsUnlocked) { if (state.settingsUnlocked) { contactName = state.trustedName; contactPhone = state.trustedPhone } }
     LaunchedEffect(settingsPanel) { if (!settingsPanel) onLockSettings() }
@@ -306,9 +314,33 @@ private fun GuardianHome(state: BridgeState, bridge: BridgeClient, recording: Bo
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                Text("Guardian Shield", fontSize = 32.sp, fontWeight = FontWeight.Bold)
-                Text(state.connection, fontSize = 22.sp)
+                Text("Guardian Shield", fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                Text("Phone  •  Scam protection", fontSize = 20.sp)
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1F3C)), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(if (state.paired && state.connection == "Connected") "● Scam processor connected" else "○ Scam processor unavailable", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                        Text(if (state.active) "Session active · $microphoneStatus" else "No active scan · $microphoneStatus", color = Color.White, fontSize = 17.sp)
+                    }
+                }
                 if (state.notice.isNotEmpty()) Text(state.notice, fontSize = 19.sp)
+                Text("Dial a number", fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                Text(dialedNumber.ifEmpty { "Enter a phone number" }, fontSize = 30.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+                listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("+", "0", "⌫")).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        row.forEach { digit ->
+                            OutlinedButton(onClick = {
+                                dialedNumber = when (digit) {
+                                    "⌫" -> dialedNumber.dropLast(1)
+                                    "+" -> if (dialedNumber.isEmpty()) "+" else dialedNumber
+                                    else -> if (dialedNumber.length < 20) dialedNumber + digit else dialedNumber
+                                }
+                                dialMessage = ""
+                            }, modifier = Modifier.weight(1f).heightIn(min = 64.dp)) { Text(digit, fontSize = 26.sp) }
+                        }
+                    }
+                }
+                Button(onClick = { dialMessage = if (onDialNumber(dialedNumber)) "Review the number and tap Call in your phone app." else "No phone app is available on this device." }, enabled = dialedNumber.count { it.isDigit() } >= 3, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) { Text("☎  Continue to call", fontSize = 23.sp) }
+                Text(if (dialMessage.isNotEmpty()) dialMessage else "Your phone app asks you to confirm the call. Return here during the call to start a scam scan.", fontSize = 17.sp)
                 Button(onClick = { help = !help }, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) { Text(if (help) "Close help" else "☎  Get help", fontSize = 24.sp) }
                 if (help) {
                     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1F3C)), modifier = Modifier.fillMaxWidth()) {
@@ -321,7 +353,8 @@ private fun GuardianHome(state: BridgeState, bridge: BridgeClient, recording: Bo
                         }
                     }
                 }
-                if (!state.paired) {
+                Button(onClick = { protectionDetails = !protectionDetails }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(if (protectionDetails) "Hide protection controls" else "Scam protection controls", fontSize = 20.sp) }
+                if (protectionDetails && !state.paired) {
                     Text("Ask your guardian to enter the bridge address and one-time pairing code.", fontSize = 20.sp)
                     Button(onClick = onScan, enabled = !state.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Scan pairing QR", fontSize = 22.sp) }
                     if (scanStatus.isNotEmpty()) Text(scanStatus, fontSize = 20.sp)
@@ -330,7 +363,7 @@ private fun GuardianHome(state: BridgeState, bridge: BridgeClient, recording: Bo
                     OutlinedTextField(code, { code = it }, label = { Text("Pairing code") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
                     Text("Use HTTPS, or HTTP only on your private demo Wi-Fi.", fontSize = 18.sp)
                     Button(onClick = { bridge.pair(url, code); code = "" }, enabled = !state.busy && url.isNotBlank() && code.isNotBlank(), modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Pair device", fontSize = 22.sp) }
-                } else {
+                } else if (protectionDetails) {
                     Text(if (state.active) "Session connected" else "No confirmed active session", fontSize = 24.sp)
                     Text(microphoneStatus, fontSize = 20.sp)
                     Text("Guardian Shield cannot directly capture cellular call audio. A call scan uses the microphone to try to hear speakerphone sound in the room. It may miss caller speech. Audio goes only to the paired local processor and capture is limited to two minutes.", fontSize = 18.sp)
