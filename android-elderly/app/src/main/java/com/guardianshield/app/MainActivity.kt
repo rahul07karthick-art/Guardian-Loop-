@@ -30,6 +30,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.toArgb
+import android.view.View
 
 private data class GuardianQr(val type: String, val backendUrl: String, val code: String)
 
@@ -308,10 +311,18 @@ private fun GuardianHome(state: BridgeState, bridge: BridgeClient, recording: Bo
     var dialedNumber by rememberSaveable { mutableStateOf("") }
     var dialMessage by remember { mutableStateOf("") }
     var protectionDetails by rememberSaveable { mutableStateOf(false) }
+    val activity = LocalContext.current as ComponentActivity
+    val themePrefs = remember { activity.getSharedPreferences("ui_theme", android.content.Context.MODE_PRIVATE) }
+    var lightTheme by remember { mutableStateOf(themePrefs.getBoolean("light", false)) }
+    SideEffect {
+        activity.window.statusBarColor = (if (lightTheme) Color(0xFFF7F8FA) else Color(0xFF151517)).toArgb()
+        activity.window.navigationBarColor = (if (lightTheme) Color(0xFFF7F8FA) else Color(0xFF151517)).toArgb()
+        activity.window.decorView.systemUiVisibility = if (lightTheme) View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0
+    }
     LaunchedEffect(scanned) { scanned?.takeIf { it.type == "guardian_pairing" }?.let { url = it.backendUrl; code = it.code } }
     LaunchedEffect(state.settingsUnlocked) { if (state.settingsUnlocked) { contactName = state.trustedName; contactPhone = state.trustedPhone } }
     LaunchedEffect(settingsPanel) { if (!settingsPanel) onLockSettings() }
-    MaterialTheme(colorScheme = darkColorScheme(background = Color(0xFF151517), surface = Color(0xFF151517), onSurface = Color.White, primary = Color(0xFF18B26B), onPrimary = Color.White)) {
+    MaterialTheme(colorScheme = if (lightTheme) lightColorScheme(background = Color(0xFFF7F8FA), surface = Color(0xFFF7F8FA), onSurface = Color(0xFF17191B), primary = Color(0xFF087B4E), onPrimary = Color.White) else darkColorScheme(background = Color(0xFF151517), surface = Color(0xFF151517), onSurface = Color.White, primary = Color(0xFF18B26B), onPrimary = Color.White)) {
         Scaffold(bottomBar = {
             Surface {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -323,11 +334,14 @@ private fun GuardianHome(state: BridgeState, bridge: BridgeClient, recording: Bo
         }) { contentPadding ->
             Column(Modifier.fillMaxSize().padding(contentPadding).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Guardian Shield", fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1F3C)), modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text("Guardian Shield", fontSize = 23.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { lightTheme = !lightTheme; themePrefs.edit().putBoolean("light", lightTheme).apply() }) { Text(if (lightTheme) "Dark theme" else "Light theme") }
+                }
+                Card(colors = CardDefaults.cardColors(containerColor = if (lightTheme) Color(0xFFE5F4EC) else Color(0xFF0D1F3C)), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(if (state.paired && state.connection == "Connected") "● Scam processor connected" else "○ Scam processor unavailable", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                        Text(if (state.active) "Session active · $microphoneStatus" else "No active scan · $microphoneStatus", color = Color.White, fontSize = 14.sp)
+                        Text(if (state.paired && state.connection == "Connected") "● Scam processor connected" else "○ Scam processor unavailable", color = if (lightTheme) Color(0xFF102A1F) else Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Text(if (state.active) "Session active · $microphoneStatus" else "No active scan · $microphoneStatus", color = if (lightTheme) Color(0xFF102A1F) else Color.White, fontSize = 14.sp)
                     }
                 }
                 if (state.paired && !phoneStatePermission) Button(onClick = onEnableCallDetection, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Enable call detection", fontSize = 20.sp) }
@@ -350,8 +364,8 @@ private fun GuardianHome(state: BridgeState, bridge: BridgeClient, recording: Bo
                         row.forEach { (digit, letters) ->
                             TextButton(onClick = { if (dialedNumber.length < 20) dialedNumber += digit; dialMessage = "" }, modifier = Modifier.weight(1f).heightIn(min = 63.dp), contentPadding = PaddingValues(0.dp)) {
                                 Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                                    Text(digit, fontSize = 34.sp, color = Color.White, lineHeight = 38.sp)
-                                    Text(letters, fontSize = 12.sp, color = Color.LightGray, lineHeight = 13.sp)
+                                    Text(digit, fontSize = 34.sp, color = if (lightTheme) Color(0xFF17191B) else Color.White, lineHeight = 38.sp)
+                                    Text(letters, fontSize = 12.sp, color = if (lightTheme) Color.DarkGray else Color.LightGray, lineHeight = 13.sp)
                                 }
                             }
                         }

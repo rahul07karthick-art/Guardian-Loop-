@@ -56,3 +56,8 @@ Actual Wi-Fi-only loss and recovery, extended battery/resource behavior, and phy
 
 - The user could not perform a live test call and asked for a Samsung Phone style dialer screen instead. Restyled the keypad with a dark background, large centered digits, letter labels, and a green Call action while retaining Guardian Shield's status and controls.
 - Installed the APK on the S24 and visually checked the keypad, Protection controls view, and Help dialog. Entering `123` updated the displayed number and enabled the Call action. No live call or microphone capture was started.
+
+## Light theme — 14 December 2026
+
+- Installed the Light/Dark theme update on the S24. Switched to Light and visually checked keypad contrast, protection status, footer controls, and dark status-bar icons.
+- Force-stopped and relaunched the app. Light remained selected, pairing and the active session remained visible, and the microphone stayed off.
