@@ -1,0 +1,46 @@
+{
+  "turns": [
+    {
+      "speaker": "UNKNOWN_CALLER",
+      "language": "en",
+      "text": "Hi amma, it is me. Did you reach home safely?",
+      "start_s": 0.6,
+      "end_s": 2.97
+    },
+    {
+      "speaker": "ELDERLY_USER",
+      "language": "en",
+      "text": "Yes dear, I came back from the market an hour ago.",
+      "start_s": 4.17,
+      "end_s": 6.14
+    },
+    {
+      "speaker": "UNKNOWN_CALLER",
+      "language": "en",
+      "text": "Did you buy the vegetables for Sunday lunch?",
+      "start_s": 7.34,
+      "end_s": 9.06
+    },
+    {
+      "speaker": "ELDERLY_USER",
+      "language": "en",
+      "text": "I bought tomatoes, beans and some bananas for the children.",
+      "start_s": 10.26,
+      "end_s": 12.37
+    },
+    {
+      "speaker": "UNKNOWN_CALLER",
+      "language": "en",
+      "text": "Great. We will come by train on Saturday morning.",
+      "start_s": 13.57,
+      "end_s": 15.71
+    },
+    {
+      "speaker": "ELDERLY_USER",
+      "language": "en",
+      "text": "Wonderful, I will make your favourite payasam.",
+      "start_s": 16.91,
+      "end_s": 18.6
+    }
+  ]
+}
