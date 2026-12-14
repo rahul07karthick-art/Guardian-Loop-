@@ -27,6 +27,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
 
 private data class GuardianQr(val type: String, val backendUrl: String, val code: String)
 
@@ -307,6 +309,18 @@ private fun GuardianHome(state: BridgeState, bridge: BridgeClient, recording: Bo
                 Text("Guardian Shield", fontSize = 32.sp, fontWeight = FontWeight.Bold)
                 Text(state.connection, fontSize = 22.sp)
                 if (state.notice.isNotEmpty()) Text(state.notice, fontSize = 19.sp)
+                Button(onClick = { help = !help }, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) { Text(if (help) "Close help" else "☎  Get help", fontSize = 24.sp) }
+                if (help) {
+                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1F3C)), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                            Text("Need someone you trust?", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                            Text("Pause the conversation. Do not share passwords or codes.", color = Color.White, fontSize = 21.sp)
+                            if (state.hasTrustedContact) Button(onClick = { helpMessage = if (onDialHelp()) "Review the number in your phone app and tap Call if you choose." else "No phone app is available. Use a number you already know." }, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) { Text("☎  Open trusted contact", fontSize = 21.sp, textAlign = TextAlign.Center) }
+                            else Text("Ask someone you trust for help using a number you already know.", color = Color.White, fontSize = 20.sp)
+                            Text(if (helpMessage.isNotEmpty()) helpMessage else "Guardian Shield will never call anyone automatically.", color = Color.White, fontSize = 17.sp)
+                        }
+                    }
+                }
                 if (!state.paired) {
                     Text("Ask your guardian to enter the bridge address and one-time pairing code.", fontSize = 20.sp)
                     Button(onClick = onScan, enabled = !state.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Scan pairing QR", fontSize = 22.sp) }
@@ -387,12 +401,6 @@ private fun GuardianHome(state: BridgeState, bridge: BridgeClient, recording: Bo
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
                         Text(state.guidance, fontSize = 24.sp, modifier = Modifier.padding(20.dp))
                     }
-                }
-                Button(onClick = { help = !help }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Get help", fontSize = 22.sp) }
-                if (help) {
-                    Text("Pause the conversation. Do not share passwords or codes. Ask someone you trust for help.", fontSize = 22.sp)
-                    if (state.hasTrustedContact) Button(onClick = { helpMessage = if (onDialHelp()) "Review the number in your phone app and tap Call if you choose." else "No phone app is available. Use a number you already know." }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Open trusted contact in phone app", fontSize = 20.sp) }
-                    Text(if (helpMessage.isNotEmpty()) helpMessage else "This button does not call anyone automatically.", fontSize = 18.sp)
                 }
                 if (showCallScanConsent) {
                     AlertDialog(
