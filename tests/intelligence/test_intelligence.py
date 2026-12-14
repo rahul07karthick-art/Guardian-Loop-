@@ -5,6 +5,7 @@ import asyncio
 import csv
 from pathlib import Path
 from types import SimpleNamespace
+from datetime import datetime, timezone
 
 from backend.intelligence.context_engine import validate_judge_result, ContextEngine
 from backend.intelligence.classifier import NaiveBayesScamClassifier, default_classifier
@@ -70,7 +71,8 @@ class IntelligenceTests(unittest.TestCase):
 
     def test_context_override_cannot_remove_critical_evidence(self):
         engine = RiskEngine()
-        engine.update_context("s1", event(1, "Tell me your OTP and act right now"))
+        timestamp = datetime.now(timezone.utc).isoformat()
+        engine.update_context("s1", event(1, "Tell me your OTP and act right now", ts=timestamp))
         review = SimpleNamespace(confidence=0.95, evidence_segment_refs=("s1:1",),
                                   signals=(), false_positive_override=True,
                                   override_reason="Urgency is a benign misunderstanding.")
@@ -79,8 +81,24 @@ class IntelligenceTests(unittest.TestCase):
         self.assertIn("OTP_SOLICITATION", [s["signal"] for s in risk["triggered_signals"]])
         self.assertTrue(any("pre-review score" in line for line in risk["explanations"]))
 
+    def test_partial_sequences_are_cleared_by_next_final(self):
+        engine = RiskEngine()
+        engine.update_context("s1", event(1, "Please share", final=False))
+        engine.update_context("s1", event(2, "Please share your OTP", final=False))
+        engine.update_context("s1", event(3, "Please share your OTP now", final=True))
+        self.assertEqual(engine._state("s1").partials, {})
+
     def test_benign_gift_card_discussion_is_suppressed(self):
         self.assertEqual(classify_signals("We bought a gift card for my daughter's birthday"), [])
+
+    def test_member1_asr_speech_variants_match_member2_signals(self):
+        english = classify_signals("Please install the any desk app and tell me your O T P", "en")
+        self.assertIn("REMOTE_ACCESS_REQUEST", [item["signal"] for item in english])
+        self.assertIn("OTP_SOLICITATION", [item["signal"] for item in english])
+        hindi = classify_signals("किसी को मद बताना, वह अटीपी मुझे अभी बताएगी", "hi")
+        ids = [item["signal"] for item in hindi]
+        self.assertIn("ENFORCED_SECRECY", ids)
+        self.assertIn("OTP_SOLICITATION", ids)
 
     def test_explanations_do_not_leak_raw_transcript_or_pii(self):
         safe = redact_pii("Call me at +1 415 555 1212, OTP: 654321")

@@ -6,7 +6,7 @@ Use Python 3.12, JDK 17, Android SDK 35. All commands below start at the reposit
 
 ```bash
 python3 -m venv backend/.venv
-backend/.venv/bin/python -m pip install -r backend/requirements-dev.txt
+backend/.venv/bin/python -m pip install -r backend/requirements-dev.txt -r backend/audio/requirements.txt
 backend/.venv/bin/python -m backend.bridge.provision
 set -a
 . ./.env
@@ -41,7 +41,14 @@ In a second terminal, load `.env`, then:
 backend/.venv/bin/python -m backend.bridge.ai_worker --mock
 ```
 
-This mode emits a clearly labeled synthetic warning after the first microphone chunk. It DOES NOT transcribe or detect scams from recorded speech or Samsung captions. For a real pipeline use `--adapter package.module:function`. That function receives an `audio_chunk` dictionary plus `pcm_bytes`, an elderly `transcript` event (including optional Samsung caption source), or a `session_ended` event. It may return one contract-compliant transcript or risk event, a list containing both event types, or `None` (sync or async). Transcripts use `contracts/transcript_event.schema.json`; risk events use `contracts/risk_event.schema.json`. Members 1 and 2 supply the speech/intelligence adapter and session cleanup; the bridge does not contain their models. AI audio is memory-only in the transport worker. Never log or persist PCM or caption text in the adapter.
+`--mock` emits a clearly labeled synthetic warning and does not transcribe or detect scams. For the local audio-to-risk path, download speech models once, then start the speech adapter with the project-trained intelligence hook:
+
+```bash
+backend/.venv/bin/python -m backend.audio.download_models --with-small --with-turbo
+GS_INTELLIGENCE_ADAPTER=backend.intelligence.adapter:handle backend/.venv/bin/python -m backend.bridge.ai_worker --adapter backend.audio.adapter:handle
+```
+
+The speech adapter processes microphone audio locally, forwards transcript events to the elderly phone, and sends finalized turns to Member 2's local rules and trained NLP model. Neither speech nor scam analysis uses an external LLM API. Audio and transcripts remain memory-only; guardian events contain redacted evidence and travel through the existing encrypted bridge. For model-free scripted checks see `backend/audio/README.md` and `tests/audio`.
 
 ## Guardian transport receiver
 

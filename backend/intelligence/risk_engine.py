@@ -69,7 +69,9 @@ class RiskEngine:
             if not event.get("is_final", True):
                 state.partials[key] = event
                 return None
-            state.partials.pop(key, None)
+            # Speech adapters may give every partial its own sequence number;
+            # the next final replaces all partials since the previous final.
+            state.partials.clear()
             state.seen_sequences.add(key)
             now = self._timestamp(event.get("timestamp"))
             language = str(event.get("language", "en"))

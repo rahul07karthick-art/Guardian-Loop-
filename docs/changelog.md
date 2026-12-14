@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-14 — Member 1/2 integration
+
+- Added Member 1's offline speech module, scripted/WAV demos, expected transcript fixtures, and audio tests from the `MEMBER-1` upload archive.
+- Connected finalized speech transcripts to Member 2 through `backend.intelligence.adapter:handle`; session end clears both speech and intelligence state. Partial transcript sequences are discarded when the next final arrives.
+- Added ASR variants for spaced/misheard OTP, `any desk`, and caller impersonation/threat phrases exercised by Member 1's sample transcript fixtures.
+- Updated setup steps for the local speech-to-intelligence path. No external LLM/API is used.
+
 ## 2026-12-12
 
 - Initialized local `main` with a FastAPI bridge skeleton, SQLite incident metadata, role-token authentication, and the three required WebSocket routes.

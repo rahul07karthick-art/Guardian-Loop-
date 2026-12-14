@@ -21,16 +21,18 @@ SIGNALS: dict[str, SignalDefinition] = {
     "AUTHORITY_IMPERSONATION": SignalDefinition("AUTHORITY_IMPERSONATION", "Authority impersonation", 15, "high", (
         r"\b(?:i am|this is|calling from) (?:your )?(?:bank|police|government|tax department|court| rbi)\b",
         r"\b(?:bank|police|government|tax department|court) (?:officer|official|department)\b",
+        r"\b(?:officer|agent)\b.{0,45}\b(?:police|bank|cyber crime|tax department)\b",
         r"\bநான் உங்கள் வங்கி(?:யிலிருந்து)? பேசுகிறேன்\b", r"\bमैं (?:आपके )?बैंक से बोल रहा हूं\b",
     ), ("en", "ta", "hi")),
     "ENFORCED_SECRECY": SignalDefinition("ENFORCED_SECRECY", "Enforced secrecy", 15, "high", (
         r"\b(?:keep|keep this|don't tell|do not tell|tell nobody|between us|stay on the line)\b",
-        r"\bயாரிடமும் சொல்லாதீர்கள்\b", r"\bकिसी को मत बताइए\b",
+        r"\bயாரிடமும் சொல்லாதீர்கள்\b", r"किसी को\s+(?:मत|मद)\s+(?:बताना|बताइए)",
     ), ("en", "ta", "hi")),
     "OTP_SOLICITATION": SignalDefinition("OTP_SOLICITATION", "OTP solicitation", 15, "critical", (
-        r"\b(?:otp|one[- ]time password|verification code|security code)\b.{0,45}\b(?:tell|share|read|send|give| дикт|बत|சொல்|பகிர்)",
-        r"\b(?:tell|share|read|send|give)\b.{0,35}\b(?:otp|one[- ]time password|verification code|security code)\b",
-        r"\b(?:otp|ओटीपी|ஒருமுறை கடவுச்சொல்)\b.{0,45}\b(?:बताइए|साझा|சொல்லுங்கள்|பகிருங்கள்)\b",
+        r"\b(?:otp|o[. -]*t[. -]*p|ot|old here|one[- ]time password|verification code|security code)\b.{0,45}\b(?:tell|share|read|send|give|дикт|बत|சொல்|பகிர்)",
+        r"\b(?:tell|share|read|send|give)\b.{0,35}\b(?:otp|o[. -]*t[. -]*p|ot|old here|one[- ]time password|verification code|security code)\b",
+        r"(?:otp|ओ\s*टी\s*पी|ओटीपी|\u0905\u091f\u0940\s*\u092a\u0940|ஒருமுறை கடவுச்சொல்).{0,45}(?:बताइए|बताए\w*|साझा|சொல்லுங்கள்|பகிருங்கள்)",
+        r"(?:अटीपी|अटी\s*पी).{0,45}(?:बताइए|बताए\w*)",
     ), ("en", "ta", "hi")),
     "PIN_SOLICITATION": SignalDefinition("PIN_SOLICITATION", "PIN solicitation", 15, "critical", (
         r"\b(?:tell|share|read|send|give|reveal)\b.{0,25}\b(?:pin|atm pin|upi pin)\b",
@@ -41,12 +43,12 @@ SIGNALS: dict[str, SignalDefinition] = {
         r"\bஉடனே|அவசரம்\b", r"\bतुरंत|अभी|जल्दी\b",
     ), ("en", "ta", "hi")),
     "THREATS_INTIMIDATION": SignalDefinition("THREATS_INTIMIDATION", "Threats or intimidation", 10, "high", (
-        r"\b(?:you will be arrested|arrest warrant|legal action|we will prosecute|police will come|fined)\b",
+        r"\b(?:you will be arrested|arrest warrant|warrant will be issued|legal action|we will prosecute|police will come|fined)\b",
         r"\bகைது செய்யப்படுவீர்கள்\b", r"\bगिरफ्तार|जेल भेज\w*\b",
     ), ("en", "ta", "hi")),
     "REMOTE_ACCESS_REQUEST": SignalDefinition("REMOTE_ACCESS_REQUEST", "Remote access request", 10, "high", (
-        r"\b(?:install|download)\b.{0,40}\b(?:anydesk|teamviewer|remote access|screen sharing|quick support)\b",
-        r"\b(?:anydesk|teamviewer|remote access|screen sharing)\b",
+        r"\b(?:install|download)\b.{0,40}\b(?:any\s*desk|teamviewer|remote access|screen sharing|quick support)\b",
+        r"\b(?:any\s*desk|teamviewer|remote access|screen sharing)\b",
     )),
     "FINANCIAL_TRANSFER_REQUEST": SignalDefinition("FINANCIAL_TRANSFER_REQUEST", "Financial transfer request", 10, "high", (
         r"\b(?:transfer|wire|send|pay)\b.{0,35}\b(?:money|funds|rupees|₹|account|upi)\b",

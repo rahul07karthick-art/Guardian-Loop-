@@ -13,10 +13,10 @@ python backend/intelligence/train_nlp_model.py
 python backend/intelligence/evaluate_classifier.py
 ```
 
-To route transcript events from the existing bridge into this module, run its adapter in a second terminal after setting the bridge credentials:
+Member 1's speech adapter invokes this module through `GS_INTELLIGENCE_ADAPTER=backend.intelligence.adapter:handle`. To run the intelligence hook directly against the bridge instead:
 
 ```powershell
-python -m backend.bridge.ai_worker --adapter backend.intelligence.adapter:process_event
+python -m backend.bridge.ai_worker --adapter backend.intelligence.adapter:handle
 ```
 
 This adapter scores transcript events and clears session state on `session_ended`. It ignores raw audio chunks; Member 1's speech adapter must produce transcript events first.

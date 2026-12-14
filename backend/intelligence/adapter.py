@@ -29,3 +29,7 @@ async def process_event(event: dict) -> dict | None:
         return _ENGINE.apply_context_judgement(session_id, review) if review else risk
     # PCM/audio analysis is intentionally left to the speech module.
     return None
+
+
+# Member 1's audio adapter loads this hook by the agreed module:function path.
+handle = process_event
